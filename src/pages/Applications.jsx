@@ -9,7 +9,6 @@ import {
   stageLabel,
   statusBadgeClass,
   statusLabel,
-  travelCountdown,
 } from '../constants.js';
 
 export default function Applications({ user }) {
@@ -293,7 +292,6 @@ export default function Applications({ user }) {
               <tbody>
                 {sortedApps.map((app) => {
                   const age = stageAgeBadge(app.days_in_stage, app.current_stage, app.overall_status);
-                  const countdown = travelCountdown(app.start_date, app.current_stage);
                   return (
                     <tr key={app.id}>
                       <td>
@@ -313,7 +311,6 @@ export default function Applications({ user }) {
                         <div className="dest-cell">
                           <strong>{app.destination}</strong>
                           <span className="muted">{formatDate(app.start_date)} – {formatDate(app.end_date)}</span>
-                          {countdown && <div><span className={`badge ${countdown.className}`}>{countdown.label}</span></div>}
                         </div>
                       </td>
                       <td>

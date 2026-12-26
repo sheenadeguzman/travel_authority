@@ -3,21 +3,22 @@ import { Link } from 'react-router-dom';
 import { apiFetch } from '../api.js';
 import { formatDateTime, stageLabel, statusBadgeClass, statusLabel } from '../constants.js';
 
-const DEFAULT_SUBJECT = 'Official Notice: Foreign Travel Authority Requirements ({tracking_code})';
-const DEFAULT_BODY = `Hello {name},
+const DEFAULT_SUBJECT = 'Notice of Pending Requirements: Foreign Travel Authority ({tracking_code})';
+const DEFAULT_BODY = `Dear {name},
 
-Greetings from Batanes State College — Office of Internationalization and External Linkages (IELO)!
+Greetings from the Office of Internationalization and External Linkages (IELO), Batanes State College.
 
-This is an official notice regarding your Foreign Travel Authority request for {destination}.
+This is to respectfully inform you regarding the status of your Foreign Travel Authority application for {destination}, which is currently at the {stage} stage.
 
-ACCESS & SUBMISSION INSTRUCTIONS:
-1. Tracking No.: {tracking_code}
-2. Current Stage: {stage}
-3. Applicant Portal: {portal_link}
+To proceed with the evaluation and endorsement of your request, please log in to the Applicant Portal using your tracking code and registered email address to review your requirements checklist and upload any pending or revised documents.
 
-Please review your checklist and submit any pending or updated documents through the portal above.
+Should you have any questions or require assistance, you may reply to this email or visit the IELO Office during regular office hours.
 
-Thank you!`;
+Thank you for your prompt attention and cooperation.
+
+Respectfully,
+Office of Internationalization and External Linkages (IELO)
+Batanes State College`;
 
 const GUIDE_SUBJECT = 'How to Access & Submit Requirements — Travel Authority Portal ({tracking_code})';
 const GUIDE_BODY = `Hello {name},

@@ -11,7 +11,7 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { pool, ensureSeedData } from './db.js';
-import { sendNotificationEmail, portalUrlFor } from './mailer.js';
+import { sendNotificationEmail, portalUrlFor, loginUrl } from './mailer.js';
 import {
   buildUniqueObjectPath,
   createSignedUploadUrl,
@@ -1600,12 +1600,14 @@ app.post('/api/messages/send-users', requireAuth, requireRole('admin', 'staff'),
         bot: 'BOT Reviewer',
       }[r] || String(r || '').toUpperCase());
 
+    const systemLoginUrl = loginUrl();
     const applyTokens = (str, u) =>
       String(str)
         .replace(/\{name\}/gi, u.full_name || '')
         .replace(/\{username\}/gi, u.username || '')
         .replace(/\{role\}/gi, roleLabel(u.role))
-        .replace(/\{office\}/gi, u.office || '');
+        .replace(/\{office\}/gi, u.office || '')
+        .replace(/\{login_url\}/gi, systemLoginUrl);
 
     let sentCount = 0;
     let previewCount = 0;

@@ -40,13 +40,20 @@ export async function sendNotificationEmail({ to, subject, text, html }) {
   }
 }
 
-export function portalUrlFor(trackingCode) {
-  const base = (
+export function appBaseUrl() {
+  return (
     process.env.APP_BASE_URL ||
     process.env.APP_URL ||
     (process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
       : 'https://travelauthority.vercel.app')
   ).replace(/\/+$/, '');
-  return `${base}/portal?code=${encodeURIComponent(trackingCode)}`;
+}
+
+export function portalUrlFor(trackingCode) {
+  return `${appBaseUrl()}/portal?code=${encodeURIComponent(trackingCode)}`;
+}
+
+export function loginUrl() {
+  return `${appBaseUrl()}/login`;
 }

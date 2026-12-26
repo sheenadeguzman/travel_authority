@@ -62,14 +62,22 @@ If you need assistance or need to update your registered email address, please r
 
 Thank you!`;
 
-const USER_DEFAULT_SUBJECT = 'Internal Notice — BSC Travel Authority System';
+const USER_DEFAULT_SUBJECT = 'Account Access & Internal Notice — BSC Travel Authority System';
 const USER_DEFAULT_BODY = `Dear {name},
 
 Greetings from the Office of Internationalization and External Linkages (IELO), Batanes State College.
 
-This is an internal notice regarding the Foreign Travel Authority System for your office ({office} — {role}).
+This is to inform you regarding your access to the Foreign Travel Authority System for {office} ({role}).
 
-Please log in to your account ({username}) to review any pending applications or updates assigned to your office.
+HOW TO ACCESS YOUR ACCOUNT:
+1. Open the system login page: {login_url}
+2. Enter your username: {username}
+3. Enter your password (for first-time users, please use the temporary/default password provided by the System Administrator).
+
+FIRST-TIME LOGIN REMINDER:
+Upon your first sign-in, the system will automatically require you to set a new personal password to secure your account. Please make sure your email address in Settings is up to date so you can receive OTP recovery codes if you ever forget your password.
+
+Once logged in, you may review any pending applications or updates assigned to your office.
 
 Thank you for your continued cooperation.
 
@@ -87,7 +95,7 @@ const USER_TEMPLATES = [
 ];
 
 const PERSONALIZE_TOKENS = ['{name}', '{tracking_code}', '{destination}', '{stage}', '{portal_link}'];
-const USER_TOKENS = ['{name}', '{username}', '{role}', '{office}'];
+const USER_TOKENS = ['{name}', '{username}', '{role}', '{office}', '{login_url}'];
 
 const USER_CATEGORIES = [
   { id: 'all', label: 'All Users', filter: () => true },

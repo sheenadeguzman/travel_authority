@@ -1642,21 +1642,21 @@ app.post('/api/messages/send-users', requireAuth, requireRole('admin', 'staff'),
       let htmlMessage = escapeHtml(message);
       if (u.username) {
         const safeUser = escapeHtml(u.username);
-        const userBadge = `<strong style="background:#fdf2f4;color:#6b0f1a;border:1px solid #f2c6ce;padding:1px 7px;border-radius:5px;font-family:monospace;font-size:13.5px;">${safeUser}</strong>`;
+        const userBadge = `<strong>${safeUser}</strong>`;
         htmlMessage = htmlMessage.replace(new RegExp(`(username:\\s*)${safeUser.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'), `$1${userBadge}`);
       }
       if (tempPassword) {
         const safePass = escapeHtml(tempPassword);
-        const passBadge = `<strong style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:1px 8px;border-radius:5px;font-family:monospace;font-size:14px;letter-spacing:0.5px;">${safePass}</strong>`;
+        const passBadge = `<strong>${safePass}</strong>`;
         htmlMessage = htmlMessage.replaceAll(safePass, passBadge);
       }
 
       const credentialsCard = includesTempPassword ? `
         <div style="background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #6b0f1a;border-radius:8px;padding:14px 16px;margin:0 0 16px;font-size:13.5px;">
           <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#64748b;margin-bottom:8px;">Your Login Credentials</div>
-          <div style="margin-bottom:6px;"><strong>Login Page:</strong> <a href="${systemLoginUrl}" style="color:#6b0f1a;font-weight:600;">${systemLoginUrl}</a></div>
-          <div style="margin-bottom:6px;"><strong>Username:</strong> <strong style="background:#fdf2f4;color:#6b0f1a;border:1px solid #f2c6ce;padding:2px 8px;border-radius:5px;font-family:monospace;">${escapeHtml(u.username)}</strong></div>
-          <div><strong>Temporary Password:</strong> <strong style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:2px 8px;border-radius:5px;font-family:monospace;letter-spacing:0.5px;">${escapeHtml(tempPassword)}</strong></div>
+          <div style="margin-bottom:6px;">Login Page: <a href="${systemLoginUrl}" style="color:#6b0f1a;font-weight:600;">${systemLoginUrl}</a></div>
+          <div style="margin-bottom:6px;">Username: <strong>${escapeHtml(u.username)}</strong></div>
+          <div>Temporary Password: <strong>${escapeHtml(tempPassword)}</strong></div>
         </div>
       ` : '';
 

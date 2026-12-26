@@ -625,7 +625,7 @@ export default function ApplicationView({ user }) {
                     <label style={{ margin: 0 }}>Upload Attachment / Signed Endorsement <span className="muted" style={{ fontWeight: 500 }}>(optional)</span></label>
                     <input
                       type="file"
-                      accept=".pdf,.png,.jpg,.jpeg,.webp,.gif"
+                      accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.webp,.gif"
                       onChange={(e) => setOfficeFile((p) => ({ ...p, acad_council: e.target.files?.[0] || null }))}
                       style={{ width: '100%', minWidth: 0, height: 38, padding: '6px 10px' }}
                     />
@@ -691,7 +691,7 @@ export default function ApplicationView({ user }) {
                     <label style={{ margin: 0 }}>Upload Attachment / Signed Clearance <span className="muted" style={{ fontWeight: 500 }}>(optional)</span></label>
                     <input
                       type="file"
-                      accept=".pdf,.png,.jpg,.jpeg,.webp,.gif"
+                      accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.webp,.gif"
                       onChange={(e) => setOfficeFile((p) => ({ ...p, ias: e.target.files?.[0] || null }))}
                       style={{ width: '100%', minWidth: 0, height: 38, padding: '6px 10px' }}
                     />
@@ -735,7 +735,7 @@ export default function ApplicationView({ user }) {
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <input
                   type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.webp,.gif"
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.webp,.gif"
                   onChange={(e) => setOfficeFile((p) => ({ ...p, bot: e.target.files?.[0] || null }))}
                   style={{ flex: '1 1 200px', minWidth: 0 }}
                 />
@@ -849,7 +849,7 @@ export default function ApplicationView({ user }) {
                 <label>File (PDF / Image) *</label>
                 <input
                   type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.webp,.gif"
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.webp,.gif"
                   onChange={(e) => setLetterFile(e.target.files?.[0] || null)}
                   required
                   style={{ height: 38, padding: '6px 10px' }}
@@ -1048,10 +1048,10 @@ export default function ApplicationView({ user }) {
                 </optgroup>
               ))}
             </select>
-            <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif" onChange={(e) => setUploadFile(e.target.files?.[0] || null)} required style={{ flex: '1 1 200px', minWidth: 0 }} />
+            <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.webp,.gif" onChange={(e) => setUploadFile(e.target.files?.[0] || null)} required style={{ flex: '1 1 200px', minWidth: 0 }} />
             <button type="submit" disabled={busy} className="btn btn-primary btn-sm">Upload File</button>
           </form>
-          <div className="form-hint">Allowed: PDF, PNG, JPG, JPEG, WEBP, GIF (max 10 MB).</div>
+          <div className="form-hint">Allowed: PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, TXT, PNG, JPG, JPEG, WEBP, GIF (max 10 MB).</div>
         </div>
       </div>
       )}

@@ -38,7 +38,11 @@ if (isProduction && !process.env.JWT_SECRET) {
 const JWT_SECRET = isProduction
   ? process.env.JWT_SECRET
   : `${process.env.JWT_SECRET || 'dev-travel-authority-secret'}:${BOOT_ID}`;
-const ALLOWED_EXT = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.gif']);
+const ALLOWED_EXT = new Set([
+  '.pdf', '.jpg', '.jpeg', '.png', '.webp', '.gif',
+  '.doc', '.docx', '.xls', '.xlsx', '.csv', '.ppt', '.pptx', '.txt',
+]);
+const ALLOWED_EXT_LABEL = 'PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, TXT, PNG, JPG, JPEG, WEBP, GIF';
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB (supported directly via Supabase signed upload URLs)
 
 // Lightweight in-memory rate limiter (no external dependency)
@@ -98,7 +102,7 @@ function sanitizeFileName(name) {
 async function prepareUploadObjectPath(appRow, reqKey, originalFilename) {
   const ext = path.extname(String(originalFilename || '')).toLowerCase();
   if (!ALLOWED_EXT.has(ext)) {
-    throw new Error('Invalid file type. Allowed: PDF, PNG, JPG, JPEG, WEBP, GIF.');
+    throw new Error(`Invalid file type. Allowed: ${ALLOWED_EXT_LABEL}.`);
   }
 
   const appFolderName = sanitizeFolderName(`${appRow.tracking_code} - ${appRow.applicant_name}`);
@@ -143,7 +147,7 @@ const upload = multer({
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     if (!ALLOWED_EXT.has(ext)) {
-      return cb(new Error('Invalid file type. Allowed: PDF, PNG, JPG, JPEG, WEBP, GIF.'));
+      return cb(new Error(`Invalid file type. Allowed: ${ALLOWED_EXT_LABEL}.`));
     }
     cb(null, true);
   },

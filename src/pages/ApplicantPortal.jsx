@@ -233,7 +233,7 @@ export default function ApplicantPortal() {
             <div className="card-header">
               <div>
                 <h2>Upload Travel Requirements</h2>
-                <div className="card-subtitle">Accepted formats: PDF, PNG, JPG, JPEG, WEBP, GIF (max 10 MB per file).</div>
+                <div className="card-subtitle">Accepted formats: PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, TXT, PNG, JPG, JPEG, WEBP, GIF (max 10 MB per file).</div>
               </div>
             </div>
 
@@ -253,7 +253,7 @@ export default function ApplicantPortal() {
                 </div>
                 <div className="form-group" style={{ marginBottom: 8 }}>
                   <label>Select File *</label>
-                  <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif" onChange={(e) => setFile(e.target.files?.[0] || null)} required />
+                  <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.webp,.gif" onChange={(e) => setFile(e.target.files?.[0] || null)} required />
                 </div>
               </div>
               <button type="submit" disabled={busy} className="btn btn-primary btn-sm">

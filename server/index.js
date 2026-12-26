@@ -12,15 +12,19 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { pool, ensureSeedData } from './db.js';
 import { sendNotificationEmail, portalUrlFor } from './mailer.js';
+import {
+  buildUniqueObjectPath,
+  uploadDocumentBuffer,
+  downloadDocumentBuffer,
+  removeDocuments,
+  isSupabaseStorageConfigured,
+  STORAGE_BUCKET,
+} from './storage.js';
 
 dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const UPLOAD_DIR = path.resolve(__dirname, '../uploads');
-if (!fs.existsSync(UPLOAD_DIR)) {
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-}
 
 const PORT = Number(process.env.PORT || 5000);
 const isProduction = process.env.NODE_ENV === 'production';
@@ -32,77 +36,7 @@ const JWT_SECRET = isProduction
   : `${process.env.JWT_SECRET || 'dev-travel-authority-secret'}:${BOOT_ID}`;
 const ALLOWED_EXT = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.gif']);
 
-const storage = multer.diskStorage({
-  destination: async (req, _file, cb) => {
-    try {
-      // Determine target application for organized per-applicant folder
-      let appRow = null;
-      if (req.params.code) {
-        const [rows] = await pool.query(
-          'SELECT id, tracking_code, applicant_name FROM applications WHERE tracking_code = ? LIMIT 1',
-          [String(req.params.code).trim().toUpperCase()]
-        );
-        appRow = rows[0] || null;
-      } else if (req.params.id) {
-        const [rows] = await pool.query(
-          'SELECT id, tracking_code, applicant_name FROM applications WHERE id = ? LIMIT 1',
-          [Number(req.params.id)]
-        );
-        appRow = rows[0] || null;
-      }
-
-      if (!appRow) {
-        return cb(null, UPLOAD_DIR);
-      }
-
-      req._uploadApp = appRow;
-      const appFolderName = sanitizeFolderName(`${appRow.tracking_code} - ${appRow.applicant_name}`);
-      const reqKey = String(req.body?.requirement_key || 'other');
-      let groupFolder = '01 - Assessment Requirements';
-      if (reqKey === 'letter_update') {
-        req._uploadReq = { group_id: 'letter_update', code: 'UPDATE', label: 'Letter_Update' };
-        groupFolder = '00 - Letter Updates';
-      } else {
-        const [reqRows] = await pool.query(
-          'SELECT group_id, code, label FROM requirement_items WHERE item_key = ? LIMIT 1',
-          [reqKey]
-        );
-        req._uploadReq = reqRows[0] || null;
-        if (reqRows[0]?.group_id === 'ias_submission') {
-          groupFolder = '02 - IAS Submission';
-        }
-      }
-
-      const targetDir = path.join(UPLOAD_DIR, appFolderName, groupFolder);
-      fs.mkdirSync(targetDir, { recursive: true });
-      req._uploadRelativeDir = path.posix.join(appFolderName, groupFolder);
-      cb(null, targetDir);
-    } catch (err) {
-      cb(err);
-    }
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    const reqInfo = req._uploadReq;
-    const baseName = reqInfo
-      ? sanitizeFileName(`${reqInfo.code || ''}_${reqInfo.label}`)
-      : sanitizeFileName(path.basename(file.originalname, ext));
-
-    const targetDir = req._uploadRelativeDir
-      ? path.join(UPLOAD_DIR, ...req._uploadRelativeDir.split('/'))
-      : UPLOAD_DIR;
-
-    let finalName = `${baseName}${ext}`;
-    let version = 2;
-    while (fs.existsSync(path.join(targetDir, finalName))) {
-      finalName = `${baseName}_v${version}${ext}`;
-      version += 1;
-    }
-
-    req._uploadFinalFilename = finalName;
-    cb(null, finalName);
-  },
-});
+const storage = multer.memoryStorage();
 
 function sanitizeFolderName(name) {
   return String(name || 'application')
@@ -121,26 +55,38 @@ function sanitizeFileName(name) {
     .slice(0, 90) || 'document';
 }
 
-function resolveStoredFilePath(storedFilename) {
-  const normalized = String(storedFilename || '').replace(/\\/g, '/');
-  const candidate = path.resolve(UPLOAD_DIR, normalized);
-  // Security: ensure resolved path stays inside UPLOAD_DIR
-  if (candidate.startsWith(UPLOAD_DIR + path.sep) && fs.existsSync(candidate)) {
-    return candidate;
-  }
-  // Fallback for legacy flat-stored files
-  const legacy = path.resolve(UPLOAD_DIR, path.basename(normalized));
-  if (legacy.startsWith(UPLOAD_DIR + path.sep) && fs.existsSync(legacy)) {
-    return legacy;
-  }
-  return null;
-}
+async function storeUploadedFile(appRow, reqKey, file) {
+  const appFolderName = sanitizeFolderName(`${appRow.tracking_code} - ${appRow.applicant_name}`);
+  let groupFolder = '01 - Assessment Requirements';
+  let reqInfo = null;
 
-function buildStoredRelPath(req, file) {
-  if (req._uploadRelativeDir) {
-    return `${req._uploadRelativeDir}/${file.filename}`;
+  if (reqKey === 'letter_update') {
+    reqInfo = { group_id: 'letter_update', code: 'UPDATE', label: 'Letter_Update' };
+    groupFolder = '00 - Letter Updates';
+  } else {
+    const [reqRows] = await pool.query(
+      'SELECT group_id, code, label FROM requirement_items WHERE item_key = ? LIMIT 1',
+      [reqKey]
+    );
+    reqInfo = reqRows[0] || null;
+    if (reqRows[0]?.group_id === 'ias_submission') {
+      groupFolder = '02 - IAS Submission';
+    }
   }
-  return file.filename;
+
+  const ext = path.extname(file.originalname).toLowerCase();
+  const baseName = reqInfo
+    ? sanitizeFileName(`${reqInfo.code || ''}_${reqInfo.label}`)
+    : sanitizeFileName(path.basename(file.originalname, ext));
+
+  const folderPath = `${appFolderName}/${groupFolder}`;
+  const objectPath = await buildUniqueObjectPath(folderPath, baseName, ext);
+  await uploadDocumentBuffer({
+    objectPath,
+    buffer: file.buffer,
+    contentType: file.mimetype,
+  });
+  return objectPath;
 }
 
 const upload = multer({
@@ -218,7 +164,7 @@ async function generateTrackingCode() {
 
 async function getActiveRequirements() {
   const [rows] = await pool.query(
-    'SELECT * FROM requirement_items WHERE is_active = 1 ORDER BY sort_order ASC, id ASC'
+    'SELECT * FROM requirement_items WHERE is_active = TRUE ORDER BY sort_order ASC, id ASC'
   );
   return rows;
 }
@@ -275,13 +221,13 @@ app.post('/api/admin/requirements', requireAuth, requireAdmin, async (req, res) 
       : 'Application for Foreign Travel Assessment Requirements';
     const slug = String(label).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || 'req';
     const itemKey = `${slug}_${crypto.randomBytes(2).toString('hex')}`;
-    const [[{ maxOrder }]] = await pool.query('SELECT COALESCE(MAX(sort_order), 0) AS maxOrder FROM requirement_items');
+    const [[{ maxOrder }]] = await pool.query('SELECT COALESCE(MAX(sort_order), 0) AS "maxOrder" FROM requirement_items');
 
     await pool.query(
       `INSERT INTO requirement_items
         (item_key, group_id, group_title, code, label, description, link_url, is_required, is_indented, is_active, sort_order)
-       VALUES (?,?,?,?,?,?,?,?,?,1,?)`,
-      [itemKey, gid, gtitle, String(code).trim(), String(label).trim(), String(description).trim() || null, String(link_url).trim() || null, is_required ? 1 : 0, is_indented ? 1 : 0, Number(maxOrder) + 10]
+       VALUES (?,?,?,?,?,?,?,?,?,TRUE,?)`,
+      [itemKey, gid, gtitle, String(code).trim(), String(label).trim(), String(description).trim() || null, String(link_url).trim() || null, Boolean(is_required), Boolean(is_indented), Number(maxOrder) + 10]
     );
     res.status(201).json({ message: 'Requirement added.' });
   } catch (err) {
@@ -299,8 +245,8 @@ app.patch('/api/admin/requirements/:id', requireAuth, requireAdmin, async (req, 
     if (label !== undefined) { fields.push('label = ?'); params.push(String(label).trim()); }
     if (description !== undefined) { fields.push('description = ?'); params.push(String(description).trim() || null); }
     if (link_url !== undefined) { fields.push('link_url = ?'); params.push(String(link_url).trim() || null); }
-    if (is_required !== undefined) { fields.push('is_required = ?'); params.push(is_required ? 1 : 0); }
-    if (is_active !== undefined) { fields.push('is_active = ?'); params.push(is_active ? 1 : 0); }
+    if (is_required !== undefined) { fields.push('is_required = ?'); params.push(Boolean(is_required)); }
+    if (is_active !== undefined) { fields.push('is_active = ?'); params.push(Boolean(is_active)); }
     if (!fields.length) return res.status(400).json({ error: 'No fields to update.' });
     params.push(id);
     await pool.query(`UPDATE requirement_items SET ${fields.join(', ')} WHERE id = ?`, params);
@@ -402,7 +348,7 @@ app.patch('/api/auth/profile', requireAuth, async (req, res) => {
     await addLog(null, payload, 'auth', 'Profile Updated', `Updated account settings (${username}).`);
     res.json({ token, user: payload, message: 'Account settings saved successfully.' });
   } catch (err) {
-    res.status(400).json({ error: err.code === 'ER_DUP_ENTRY' ? 'That username is already taken.' : err.message });
+    res.status(400).json({ error: err.code === '23505' ? 'That username is already taken.' : err.message });
   }
 });
 
@@ -426,7 +372,7 @@ app.post('/api/auth/change-password', requireAuth, async (req, res) => {
     if (!matches) return res.status(400).json({ error: 'Current password is incorrect.' });
 
     const hash = await bcrypt.hash(newPassword, 10);
-    await pool.query('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', [hash, user.id]);
+    await pool.query('UPDATE users SET password_hash = ?, must_change_password = FALSE WHERE id = ?', [hash, user.id]);
 
     const payload = {
       id: user.id,
@@ -463,7 +409,8 @@ app.post('/api/auth/register', async (req, res) => {
     const hash = await bcrypt.hash(password, 10);
     const [result] = await pool.query(
       `INSERT INTO users (full_name, username, email, password_hash, role, office, is_active, must_change_password)
-       VALUES (?, ?, ?, ?, 'staff', ?, 1, 0)`,
+       VALUES (?, ?, ?, ?, 'staff', ?, TRUE, FALSE)
+       RETURNING id`,
       [fullName, username, email || null, hash, office || 'IELO']
     );
 
@@ -479,7 +426,7 @@ app.post('/api/auth/register', async (req, res) => {
     await addLog(null, payload, 'auth', 'Account Registered', `New staff account "${username}" registered.`);
     res.status(201).json({ token, user: payload });
   } catch (err) {
-    res.status(400).json({ error: err.code === 'ER_DUP_ENTRY' ? 'That username is already taken.' : err.message });
+    res.status(400).json({ error: err.code === '23505' ? 'That username is already taken.' : err.message });
   }
 });
 
@@ -524,22 +471,22 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
     const revCfg = REVIEWER_CONFIG[req.user.role];
     if (revCfg) {
       const [[{ pendingCount }]] = await pool.query(
-        `SELECT COUNT(*) AS pendingCount FROM applications WHERE current_stage = ? AND ${revCfg.statusCol} = 'pending'`,
+        `SELECT COUNT(*)::int AS "pendingCount" FROM applications WHERE current_stage = ? AND ${revCfg.statusCol} = 'pending'`,
         [revCfg.stage]
       );
       const [[{ approvedCount }]] = await pool.query(
-        `SELECT COUNT(*) AS approvedCount FROM applications WHERE ${revCfg.statusCol} = 'approved'`
+        `SELECT COUNT(*)::int AS "approvedCount" FROM applications WHERE ${revCfg.statusCol} = 'approved'`
       );
       const [[{ returnedCount }]] = await pool.query(
-        `SELECT COUNT(*) AS returnedCount FROM applications WHERE ${revCfg.statusCol} = 'returned'`
+        `SELECT COUNT(*)::int AS "returnedCount" FROM applications WHERE ${revCfg.statusCol} = 'returned'`
       );
       const [[{ disapprovedCount }]] = await pool.query(
-        `SELECT COUNT(*) AS disapprovedCount FROM applications WHERE ${revCfg.statusCol} = 'disapproved'`
+        `SELECT COUNT(*)::int AS "disapprovedCount" FROM applications WHERE ${revCfg.statusCol} = 'disapproved'`
       );
       const [queue] = await pool.query(
         `SELECT id, tracking_code, applicant_name, department, destination, start_date,
                 ${revCfg.statusCol} AS review_status, overall_status, letter_received_at,
-                DATEDIFF(NOW(), COALESCE(stage_entered_at, updated_at)) AS days_in_stage
+                EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int AS days_in_stage
          FROM applications
          WHERE current_stage = ? AND ${revCfg.statusCol} = 'pending'
          ORDER BY days_in_stage DESC, updated_at DESC`,
@@ -583,24 +530,24 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
     const statusCounts = {};
     for (const r of statusRows) statusCounts[r.overall_status] = Number(r.cnt);
 
-    const [[{ total }]] = await pool.query('SELECT COUNT(*) AS total FROM applications');
+    const [[{ total }]] = await pool.query('SELECT COUNT(*)::int AS total FROM applications');
     const [[{ acadPending }]] = await pool.query(
-      "SELECT COUNT(*) AS acadPending FROM applications WHERE current_stage = 'parallel_review' AND acad_council_status = 'pending'"
+      "SELECT COUNT(*)::int AS \"acadPending\" FROM applications WHERE current_stage = 'parallel_review' AND acad_council_status = 'pending'"
     );
     const [[{ iasPending }]] = await pool.query(
-      "SELECT COUNT(*) AS iasPending FROM applications WHERE current_stage = 'parallel_review' AND ias_status = 'pending'"
+      "SELECT COUNT(*)::int AS \"iasPending\" FROM applications WHERE current_stage = 'parallel_review' AND ias_status = 'pending'"
     );
     const [[{ bottleneckCount }]] = await pool.query(
-      `SELECT COUNT(*) AS bottleneckCount FROM applications
+      `SELECT COUNT(*)::int AS "bottleneckCount" FROM applications
        WHERE current_stage <> 'completed' AND overall_status <> 'disapproved'
-         AND DATEDIFF(NOW(), COALESCE(stage_entered_at, updated_at)) >= 5`
+         AND EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int >= 5`
     );
     const [[{ totalBudget }]] = await pool.query(
-      'SELECT COALESCE(SUM(estimated_budget), 0) AS totalBudget FROM applications'
+      'SELECT COALESCE(SUM(estimated_budget), 0) AS "totalBudget" FROM applications'
     );
 
     const [byDepartment] = await pool.query(
-      `SELECT department, COUNT(*) AS cnt, COALESCE(SUM(estimated_budget), 0) AS budget
+      `SELECT department, COUNT(*)::int AS cnt, COALESCE(SUM(estimated_budget), 0) AS budget
        FROM applications
        GROUP BY department
        ORDER BY cnt DESC, budget DESC
@@ -609,8 +556,8 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
 
     const [avgByStage] = await pool.query(
       `SELECT current_stage,
-              COUNT(*) AS cnt,
-              ROUND(AVG(DATEDIFF(NOW(), COALESCE(stage_entered_at, updated_at))), 1) AS avg_days
+              COUNT(*)::int AS cnt,
+              ROUND(AVG(EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))), 1) AS avg_days
        FROM applications
        WHERE current_stage <> 'completed' AND overall_status <> 'disapproved'
        GROUP BY current_stage`
@@ -619,14 +566,14 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
     const [parallelApps] = await pool.query(
       `SELECT id, tracking_code, applicant_name, destination, start_date,
               acad_council_status, acad_reference_no, ias_status, ias_reference_no,
-              DATEDIFF(NOW(), COALESCE(stage_entered_at, updated_at)) AS days_in_stage,
+              EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int AS days_in_stage,
               updated_at
        FROM applications WHERE current_stage = 'parallel_review' ORDER BY days_in_stage DESC, updated_at DESC LIMIT 6`
     );
     const [recentApps] = await pool.query(
       `SELECT id, tracking_code, applicant_name, department, destination, start_date,
               current_stage, overall_status,
-              DATEDIFF(NOW(), COALESCE(stage_entered_at, updated_at)) AS days_in_stage,
+              EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int AS days_in_stage,
               updated_at
        FROM applications ORDER BY updated_at DESC LIMIT 8`
     );
@@ -666,7 +613,7 @@ function buildApplicationFilter(query, user = null) {
     where.push("current_stage = 'bot'");
   }
   if (q) {
-    where.push('(tracking_code LIKE ? OR applicant_name LIKE ? OR department LIKE ? OR destination LIKE ?)');
+    where.push('(tracking_code ILIKE ? OR applicant_name ILIKE ? OR department ILIKE ? OR destination ILIKE ?)');
     const like = `%${q}%`;
     params.push(like, like, like, like);
   }
@@ -679,7 +626,7 @@ function buildApplicationFilter(query, user = null) {
     params.push(status);
   }
   if (bottleneck === '1') {
-    where.push("current_stage <> 'completed' AND overall_status <> 'disapproved' AND DATEDIFF(NOW(), COALESCE(stage_entered_at, updated_at)) >= 5");
+    where.push("current_stage <> 'completed' AND overall_status <> 'disapproved' AND EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int >= 5");
   }
   return { whereSql: where.length ? `WHERE ${where.join(' AND ')}` : '', params };
 }
@@ -694,7 +641,7 @@ async function queryExportApplications(query, user) {
             acad_council_status, acad_reference_no, ias_status, ias_reference_no,
             bot_status, purchasing_status, post_travel_status,
             letter_received_at, letter_approved_at,
-            DATEDIFF(NOW(), COALESCE(stage_entered_at, updated_at)) AS days_in_stage,
+            EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int AS days_in_stage,
             created_at
      FROM applications ${whereSql} ORDER BY updated_at DESC`,
     params
@@ -799,7 +746,7 @@ app.get('/api/applications', requireAuth, async (req, res) => {
     const { whereSql, params } = buildApplicationFilter(req.query, req.user);
     const [rows] = await pool.query(
       `SELECT *,
-              DATEDIFF(NOW(), COALESCE(stage_entered_at, updated_at)) AS days_in_stage
+              EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int AS days_in_stage
        FROM applications ${whereSql} ORDER BY updated_at DESC`,
       params
     );
@@ -838,7 +785,8 @@ app.post('/api/applications', requireAuth, async (req, res) => {
         destination, event_title, purpose, start_date, end_date,
         estimated_budget, funding_source, current_stage, overall_status,
         letter_received_at, stage_entered_at, created_by
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'in_progress', ?, NOW(), ?)`,
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'in_progress', ?, NOW(), ?)
+      RETURNING id`,
       [
         trackingCode, applicant_name.trim(), applicant_email?.trim() || null,
         department.trim(), position?.trim() || null, destination.trim(),
@@ -871,7 +819,7 @@ app.get('/api/applications/:id', requireAuth, async (req, res) => {
     const id = Number(req.params.id);
     const [rows] = await pool.query(
       `SELECT *,
-              DATEDIFF(NOW(), COALESCE(stage_entered_at, updated_at)) AS days_in_stage
+              EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int AS days_in_stage
        FROM applications WHERE id = ? LIMIT 1`,
       [id]
     );
@@ -947,8 +895,8 @@ app.get('/api/applications/:id/documents/zip', requireAuth, async (req, res) => 
 
     const usedPaths = new Set();
     for (const d of docs) {
-      const filePath = resolveStoredFilePath(d.stored_filename);
-      if (!filePath) continue;
+      const fileBuffer = await downloadDocumentBuffer(d.stored_filename);
+      if (!fileBuffer) continue;
 
       const groupFolder = d.requirement_key === 'letter_update'
         ? '00 - Letter Updates'
@@ -967,7 +915,7 @@ app.get('/api/applications/:id/documents/zip', requireAuth, async (req, res) => 
         ver += 1;
       }
       usedPaths.add(entryName);
-      archive.file(filePath, { name: entryName });
+      archive.append(fileBuffer, { name: entryName });
     }
     await archive.finalize();
   } catch (err) {
@@ -1519,16 +1467,10 @@ app.delete('/api/applications/:id', requireAuth, requireAdmin, async (req, res) 
     const id = Number(req.params.id);
     const [appInfoRows] = await pool.query('SELECT tracking_code, applicant_name FROM applications WHERE id = ? LIMIT 1', [id]);
     const [docs] = await pool.query('SELECT stored_filename FROM application_documents WHERE application_id = ?', [id]);
-    for (const d of docs) {
-      const p = resolveStoredFilePath(d.stored_filename);
-      if (p) fs.unlinkSync(p);
-    }
-    if (appInfoRows[0]) {
-      const folderPath = path.join(UPLOAD_DIR, sanitizeFolderName(`${appInfoRows[0].tracking_code} - ${appInfoRows[0].applicant_name}`));
-      if (fs.existsSync(folderPath)) {
-        fs.rmSync(folderPath, { recursive: true, force: true });
-      }
-    }
+    const appFolderName = appInfoRows[0]
+      ? sanitizeFolderName(`${appInfoRows[0].tracking_code} - ${appInfoRows[0].applicant_name}`)
+      : null;
+    await removeDocuments(docs.map((d) => d.stored_filename), appFolderName);
     await pool.query('DELETE FROM applications WHERE id = ?', [id]);
     res.json({ message: 'Application deleted.' });
   } catch (err) {
@@ -1559,7 +1501,7 @@ app.post('/api/applications/:id/documents', requireAuth, upload.single('document
     const label = reqKey === 'letter_update'
       ? (docStatus === 'verified' ? 'Approved / Signed Letter' : docStatus === 'needs_revision' ? 'Revision / Returned Letter' : 'Letter Status Update')
       : await getRequirementLabel(reqKey);
-    const storedRel = buildStoredRelPath(req, req.file);
+    const storedRel = await storeUploadedFile(rows[0], reqKey, req.file);
     await pool.query(
       `INSERT INTO application_documents (application_id, requirement_key, requirement_label, original_filename, stored_filename, file_size, mime_type, uploaded_by_type, uploaded_by_user_id, doc_status, review_note)
        VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
@@ -1589,24 +1531,24 @@ async function syncIeloStatus(appId) {
   if (!appRow || appRow.current_stage !== 'ielo' || appRow.overall_status === 'disapproved') return;
 
   const [[{ reqTotal }]] = await pool.query(
-    'SELECT COUNT(*) AS reqTotal FROM requirement_items WHERE is_active = 1 AND is_required = 1'
+    'SELECT COUNT(*)::int AS "reqTotal" FROM requirement_items WHERE is_active = TRUE AND is_required = TRUE'
   );
   const [[{ uploadedReq }]] = await pool.query(
-    `SELECT COUNT(DISTINCT d.requirement_key) AS uploadedReq
+    `SELECT COUNT(DISTINCT d.requirement_key)::int AS "uploadedReq"
      FROM application_documents d
      INNER JOIN requirement_items r ON r.item_key = d.requirement_key
-     WHERE d.application_id = ? AND r.is_active = 1 AND r.is_required = 1`,
+     WHERE d.application_id = ? AND r.is_active = TRUE AND r.is_required = TRUE`,
     [appId]
   );
   const [[{ verifiedReq }]] = await pool.query(
-    `SELECT COUNT(DISTINCT d.requirement_key) AS verifiedReq
+    `SELECT COUNT(DISTINCT d.requirement_key)::int AS "verifiedReq"
      FROM application_documents d
      INNER JOIN requirement_items r ON r.item_key = d.requirement_key
-     WHERE d.application_id = ? AND r.is_active = 1 AND r.is_required = 1 AND d.doc_status = 'verified'`,
+     WHERE d.application_id = ? AND r.is_active = TRUE AND r.is_required = TRUE AND d.doc_status = 'verified'`,
     [appId]
   );
   const [[{ revCount }]] = await pool.query(
-    `SELECT COUNT(*) AS revCount
+    `SELECT COUNT(*)::int AS "revCount"
      FROM application_documents
      WHERE application_id = ? AND requirement_key <> 'letter_update' AND doc_status = 'needs_revision'`,
     [appId]
@@ -1682,17 +1624,14 @@ app.get('/api/documents/:docId/download', async (req, res) => {
 
     const [rows] = await pool.query('SELECT * FROM application_documents WHERE id = ? LIMIT 1', [Number(req.params.docId)]);
     if (!rows[0]) return res.status(404).json({ error: 'File not found.' });
-    const filePath = resolveStoredFilePath(rows[0].stored_filename);
-    if (!filePath) return res.status(404).json({ error: 'Stored file missing.' });
+    const fileBuffer = await downloadDocumentBuffer(rows[0].stored_filename);
+    if (!fileBuffer) return res.status(404).json({ error: 'Stored file missing.' });
 
     const filename = path.basename(rows[0].stored_filename);
-    if (req.query.preview === '1') {
-      if (rows[0].mime_type) res.setHeader('Content-Type', rows[0].mime_type);
-      res.setHeader('Content-Disposition', `inline; filename="${filename.replace(/"/g, '')}"`);
-      return res.sendFile(filePath);
-    }
-
-    res.download(filePath, filename);
+    if (rows[0].mime_type) res.setHeader('Content-Type', rows[0].mime_type);
+    const disposition = req.query.preview === '1' ? 'inline' : 'attachment';
+    res.setHeader('Content-Disposition', `${disposition}; filename="${filename.replace(/"/g, '')}"`);
+    return res.send(fileBuffer);
   } catch {
     res.status(401).json({ error: 'Invalid or expired token.' });
   }
@@ -1735,12 +1674,11 @@ app.post('/api/portal/:code/upload', upload.single('document'), async (req, res)
     const [rows] = await pool.query('SELECT * FROM applications WHERE tracking_code = ? LIMIT 1', [code]);
     const current = rows[0];
     if (!current || !email || !current.applicant_email || String(current.applicant_email).trim().toLowerCase() !== email) {
-      try { fs.unlinkSync(req.file.path); } catch {}
       return res.status(403).json({ error: 'Verification failed. Tracking code and registered email do not match.' });
     }
 
     const label = await getRequirementLabel(reqKey);
-    const storedRel = buildStoredRelPath(req, req.file);
+    const storedRel = await storeUploadedFile(current, reqKey, req.file);
     await pool.query(
       `INSERT INTO application_documents (application_id, requirement_key, requirement_label, original_filename, stored_filename, file_size, mime_type, uploaded_by_type)
        VALUES (?,?,?,?,?,?,?,'applicant')`,
@@ -1776,19 +1714,19 @@ app.post('/api/users', requireAuth, requireAdmin, async (req, res) => {
       bot: 'Board of Trustees (BOT)',
     };
     await pool.query(
-      'INSERT INTO users (full_name, username, email, password_hash, role, office, is_active, must_change_password) VALUES (?,?,?,?,?,?,1,1)',
+      'INSERT INTO users (full_name, username, email, password_hash, role, office, is_active, must_change_password) VALUES (?,?,?,?,?,?,TRUE,TRUE)',
       [full_name.trim(), username.trim(), email?.trim() || null, hash, safeRole, office?.trim() || defaultOfficeMap[safeRole] || 'IELO']
     );
     res.status(201).json({ message: 'User created.' });
   } catch (err) {
-    res.status(400).json({ error: err.code === 'ER_DUP_ENTRY' ? 'Username already exists.' : err.message });
+    res.status(400).json({ error: err.code === '23505' ? 'Username already exists.' : err.message });
   }
 });
 
 app.patch('/api/users/:id/toggle', requireAuth, requireAdmin, async (req, res) => {
   const uid = Number(req.params.id);
   if (uid === req.user.id) return res.status(400).json({ error: 'You cannot deactivate your own account.' });
-  await pool.query('UPDATE users SET is_active = IF(is_active = 1, 0, 1) WHERE id = ?', [uid]);
+  await pool.query('UPDATE users SET is_active = NOT is_active WHERE id = ?', [uid]);
   res.json({ message: 'User status updated.' });
 });
 
@@ -1796,7 +1734,7 @@ app.patch('/api/users/:id/password', requireAuth, requireAdmin, async (req, res)
   const newPass = String(req.body.new_password || '');
   if (newPass.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   const hash = await bcrypt.hash(newPass, 10);
-  await pool.query('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?', [hash, Number(req.params.id)]);
+  await pool.query('UPDATE users SET password_hash = ?, must_change_password = TRUE WHERE id = ?', [hash, Number(req.params.id)]);
   res.json({ message: 'Password updated.' });
 });
 
@@ -1826,18 +1764,38 @@ app.use((err, _req, res, _next) => {
   res.status(400).json({ error: err.message || 'Request failed.' });
 });
 
+let readyPromise = null;
+export function ensureReady() {
+  if (!readyPromise) {
+    readyPromise = (async () => {
+      await pool.query('SELECT 1');
+      await ensureSeedData();
+    })().catch((err) => {
+      readyPromise = null;
+      throw err;
+    });
+  }
+  return readyPromise;
+}
+
 async function start() {
   try {
-    await pool.query('SELECT 1');
-    await ensureSeedData();
+    await ensureReady();
+    const storageMode = isSupabaseStorageConfigured
+      ? `Supabase Storage bucket "${STORAGE_BUCKET}"`
+      : 'local uploads/ fallback (set SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY for Supabase Storage)';
     app.listen(PORT, () => {
-      console.log(`API server running on http://localhost:${PORT} (connected to XAMPP MySQL "${process.env.DB_NAME || 'travel_authority'}")`);
+      console.log(`API server running on http://localhost:${PORT} (PostgreSQL connected | Storage: ${storageMode})`);
     });
   } catch (err) {
-    console.error('FAILED to connect to XAMPP MySQL:', err.message);
-    console.error('Make sure MySQL is started in XAMPP Control Panel and database.sql is imported in phpMyAdmin.');
+    console.error('FAILED to connect to PostgreSQL:', err.message);
+    console.error('Check DATABASE_URL in .env and make sure database.supabase.sql has been run in Supabase SQL Editor.');
     process.exit(1);
   }
 }
 
-start();
+export { app };
+
+if (!process.env.VERCEL) {
+  start();
+}

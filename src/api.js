@@ -2,7 +2,63 @@ const TOKEN_KEY = 'ta_auth_token';
 const ACTIVITY_KEY = 'ta_last_activity';
 const SYNC_QUEUE_KEY = 'ta_sync_queue';
 const CACHED_USER_KEY = 'ta_cached_user';
+const OFFLINE_AUTH_PREFIX = 'ta_offline_auth:';
 export const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+
+async function sha256Hex(text) {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function randomSaltHex() {
+  const arr = new Uint8Array(16);
+  crypto.getRandomValues(arr);
+  return Array.from(arr)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/**
+ * Stores a salted SHA-256 verifier (never the plain password) so a returning user
+ * can sign in while offline on the same device.
+ */
+export async function saveOfflineAuth(username, password, token, user) {
+  try {
+    if (!window.crypto?.subtle) return;
+    const uname = String(username || '').trim().toLowerCase();
+    if (!uname || !password || !token || !user) return;
+    const salt = randomSaltHex();
+    const hash = await sha256Hex(`${salt}:${uname}:${password}`);
+    localStorage.setItem(
+      `${OFFLINE_AUTH_PREFIX}${uname}`,
+      JSON.stringify({ salt, hash, token, user, savedAt: Date.now() })
+    );
+  } catch {}
+}
+
+/**
+ * Verifies username/password locally against the salted SHA-256 verifier saved
+ * during the user's last online login on this device.
+ */
+export async function tryOfflineLogin(username, password) {
+  if (!window.crypto?.subtle) {
+    throw new Error("You're currently offline. Please connect to the internet to sign in.");
+  }
+  const uname = String(username || '').trim().toLowerCase();
+  const raw = localStorage.getItem(`${OFFLINE_AUTH_PREFIX}${uname}`);
+  if (!raw) {
+    throw new Error('No offline login saved for this account on this device. Connect to the internet for your first sign-in.');
+  }
+  const record = JSON.parse(raw);
+  const computed = await sha256Hex(`${record.salt}:${uname}:${password}`);
+  if (computed !== record.hash) {
+    throw new Error('Invalid username or password (offline mode).');
+  }
+  return { token: record.token, user: record.user, offline: true };
+}
 
 export function getToken() {
   return sessionStorage.getItem(TOKEN_KEY);

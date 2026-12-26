@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { apiFetch, setToken } from '../api.js';
+import { apiFetch, setToken, setCachedUser, saveOfflineAuth, tryOfflineLogin } from '../api.js';
 
 export default function Login({ onLogin }) {
   const [username, setUsername] = useState('');
@@ -15,11 +15,26 @@ export default function Login({ onLogin }) {
     setError('');
     setBusy(true);
     try {
-      const data = await apiFetch('/api/auth/login', {
-        method: 'POST',
-        body: { username, password },
-      });
+      let data;
+      if (!navigator.onLine) {
+        data = await tryOfflineLogin(username, password);
+      } else {
+        try {
+          data = await apiFetch('/api/auth/login', {
+            method: 'POST',
+            body: { username, password },
+          });
+          await saveOfflineAuth(username, password, data.token, data.user);
+        } catch (onlineErr) {
+          if (onlineErr instanceof TypeError || /currently offline/i.test(onlineErr.message || '')) {
+            data = await tryOfflineLogin(username, password);
+          } else {
+            throw onlineErr;
+          }
+        }
+      }
       setToken(data.token);
+      setCachedUser(data.user);
       onLogin(data.user);
       navigate('/', { replace: true });
     } catch (err) {

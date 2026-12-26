@@ -36,6 +36,9 @@ export default function ApplicationView({ user }) {
   const [letterNote, setLetterNote] = useState('');
   const [officeFile, setOfficeFile] = useState({ acad_council: null, ias: null, bot: null });
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [previewOfficeUrl, setPreviewOfficeUrl] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState('');
 
   async function handleOfficeUpload(officeKey, officeLabel, remarksText) {
     const file = officeFile[officeKey];
@@ -118,9 +121,28 @@ export default function ApplicationView({ user }) {
     }
   }
 
-  function openPreview(doc) {
+  async function openPreview(doc) {
     setZoom(1);
+    setPreviewError('');
+    setPreviewOfficeUrl('');
     setPreviewDoc(doc);
+    if (isOfficeDoc(doc)) {
+      setPreviewLoading(true);
+      try {
+        const res = await apiFetch(`/api/documents/${doc.id}/preview-url`);
+        if (res?.url) {
+          setPreviewOfficeUrl(`https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(res.url)}`);
+        } else {
+          setPreviewError('Office document preview is only available when Supabase Storage is active.');
+        }
+      } catch (err) {
+        setPreviewError(err.message || 'Could not load document preview.');
+      } finally {
+        setPreviewLoading(false);
+      }
+    } else {
+      setPreviewLoading(false);
+    }
   }
 
   function isImageDoc(doc) {
@@ -129,8 +151,14 @@ export default function ApplicationView({ user }) {
   function isPdfDoc(doc) {
     return /\.pdf$/i.test(doc?.original_filename || '') || doc?.mime_type === 'application/pdf';
   }
+  function isOfficeDoc(doc) {
+    return /\.(docx?|xlsx?|pptx?)$/i.test(doc?.original_filename || '');
+  }
+  function isTextDoc(doc) {
+    return /\.(txt|csv)$/i.test(doc?.original_filename || '') || (doc?.mime_type || '').startsWith('text/');
+  }
   function isPreviewable(doc) {
-    return isImageDoc(doc) || isPdfDoc(doc);
+    return isImageDoc(doc) || isPdfDoc(doc) || isOfficeDoc(doc) || isTextDoc(doc);
   }
 
   const load = useCallback(async () => {
@@ -1176,7 +1204,14 @@ export default function ApplicationView({ user }) {
                     <button type="button" className="btn btn-outline btn-sm" onClick={() => setZoom((z) => Math.min(4, +(z + 0.25).toFixed(2)))} title="Zoom in">+</button>
                   </div>
                 )}
-                <a href={previewDocumentUrl(previewDoc.id)} target="_blank" rel="noreferrer" className="btn btn-outline btn-sm">Open Tab↗</a>
+                <a
+                  href={isOfficeDoc(previewDoc) && previewOfficeUrl ? previewOfficeUrl : previewDocumentUrl(previewDoc.id)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-outline btn-sm"
+                >
+                  Open Tab↗
+                </a>
                 <a
                   href={downloadDocumentUrl(previewDoc.id)}
                   className="btn btn-primary btn-sm"
@@ -1228,6 +1263,19 @@ export default function ApplicationView({ user }) {
                     transition: 'transform .12s ease',
                   }}
                 />
+              ) : isOfficeDoc(previewDoc) ? (
+                previewLoading ? (
+                  <div style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>Loading document preview...</div>
+                ) : previewError ? (
+                  <div style={{ padding: 40, textAlign: 'center', color: '#b91c1c' }}>
+                    {previewError}
+                    <div style={{ marginTop: 12 }}>
+                      <a href={downloadDocumentUrl(previewDoc.id)} className="btn btn-primary btn-sm">Download File</a>
+                    </div>
+                  </div>
+                ) : (
+                  <iframe src={previewOfficeUrl} title={previewDoc.original_filename} />
+                )
               ) : (
                 <iframe src={previewDocumentUrl(previewDoc.id)} title={previewDoc.original_filename} />
               )}

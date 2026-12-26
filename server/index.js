@@ -15,6 +15,7 @@ import { sendNotificationEmail, portalUrlFor } from './mailer.js';
 import {
   buildUniqueObjectPath,
   createSignedUploadUrl,
+  createSignedReadUrl,
   uploadDocumentBuffer,
   downloadDocumentBuffer,
   removeDocuments,
@@ -1813,6 +1814,21 @@ app.patch('/api/documents/:docId', requireAuth, async (req, res) => {
     }
 
     res.json({ message: 'Document status updated.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Returns a short-lived signed read URL for Office Online preview (private bucket stays private)
+app.get('/api/documents/:docId/preview-url', requireAuth, async (req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT id, stored_filename, original_filename FROM application_documents WHERE id = ? LIMIT 1', [Number(req.params.docId)]);
+    if (!rows[0]) return res.status(404).json({ error: 'File not found.' });
+    const signedUrl = await createSignedReadUrl(rows[0].stored_filename, 300);
+    if (!signedUrl) {
+      return res.json({ mode: 'local', url: null });
+    }
+    res.json({ mode: 'signed', url: signedUrl });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

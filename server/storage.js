@@ -93,6 +93,20 @@ export async function createSignedUploadUrl(objectPath) {
   };
 }
 
+export async function createSignedReadUrl(objectPath, expiresIn = 300) {
+  if (!isSupabaseStorageConfigured) {
+    return null;
+  }
+  const cleanPath = String(objectPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  const { data, error } = await supabaseStorage
+    .from(STORAGE_BUCKET)
+    .createSignedUrl(cleanPath, expiresIn);
+  if (error || !data?.signedUrl) {
+    throw new Error(`Failed to create preview URL: ${error?.message || 'unknown error'}`);
+  }
+  return data.signedUrl;
+}
+
 export async function uploadDocumentBuffer({ objectPath, buffer, contentType }) {
   const cleanPath = String(objectPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
   if (isSupabaseStorageConfigured) {

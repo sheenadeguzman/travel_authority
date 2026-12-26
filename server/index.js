@@ -1406,7 +1406,7 @@ app.post('/api/messages/send', requireAuth, requireRole('admin', 'staff'), async
     }
 
     const [rows] = await pool.query(
-      'SELECT id, tracking_code, applicant_name, applicant_email, destination, current_stage, overall_status FROM applications WHERE id IN (?)',
+      'SELECT id, tracking_code, applicant_name, applicant_email, destination, current_stage, overall_status FROM applications WHERE id = ANY(?::int[])',
       [appIds]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'No matching applications found.' });

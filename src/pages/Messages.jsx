@@ -189,6 +189,12 @@ export default function Messages() {
     loadData(true);
   }, []);
 
+  useEffect(() => {
+    if (!flash || flash.type === 'error') return;
+    const timer = setTimeout(() => setFlash(null), 5000);
+    return () => clearTimeout(timer);
+  }, [flash]);
+
   const categoryApps = useMemo(() => {
     const cat = CATEGORIES.find((c) => c.id === category) || CATEGORIES[0];
     return apps.filter(cat.filter);
@@ -377,7 +383,65 @@ export default function Messages() {
 
   return (
     <>
-      {flash && <div className={`alert alert-${flash.type}`}>{flash.text}</div>}
+      {flash && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            right: 22,
+            bottom: 22,
+            zIndex: 1200,
+            maxWidth: 360,
+            minWidth: 260,
+            padding: '13px 16px',
+            borderRadius: 12,
+            background: '#ffffff',
+            border: `1px solid ${flash.type === 'success' ? '#86efac' : flash.type === 'error' ? '#fca5a5' : '#93c5fd'}`,
+            borderLeft: `4px solid ${flash.type === 'success' ? '#16a34a' : flash.type === 'error' ? '#dc2626' : '#2563eb'}`,
+            boxShadow: '0 12px 30px rgba(15, 23, 42, 0.16)',
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 10,
+          }}
+        >
+          <span
+            style={{
+              width: 22,
+              height: 22,
+              borderRadius: '50%',
+              flexShrink: 0,
+              display: 'grid',
+              placeItems: 'center',
+              fontSize: 12,
+              fontWeight: 800,
+              color: '#ffffff',
+              background: flash.type === 'success' ? '#16a34a' : flash.type === 'error' ? '#dc2626' : '#2563eb',
+            }}
+          >
+            {flash.type === 'success' ? '✓' : flash.type === 'error' ? '!' : 'i'}
+          </span>
+          <div style={{ flex: 1, fontSize: 13, fontWeight: 600, color: '#0f172a', lineHeight: 1.45 }}>
+            {flash.text}
+          </div>
+          <button
+            type="button"
+            onClick={() => setFlash(null)}
+            aria-label="Close notification"
+            style={{
+              border: 'none',
+              background: 'transparent',
+              color: '#64748b',
+              fontSize: 16,
+              lineHeight: 1,
+              cursor: 'pointer',
+              padding: 0,
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       <div className="dispatch-grid">
         {/* Left: Dispatch Hub */}

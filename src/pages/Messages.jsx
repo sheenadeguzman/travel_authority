@@ -388,32 +388,62 @@ export default function Messages() {
           </div>
 
           <form onSubmit={handleSend}>
-            {/* Recipient Mode Switch */}
-            <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+            {/* Step 1: Clean Segmented Mode Switch + Subtitle */}
+            <div
+              style={{
+                display: 'inline-flex',
+                background: '#f1f5f9',
+                borderRadius: 10,
+                padding: 4,
+                gap: 4,
+                marginBottom: 16,
+                border: '1px solid #e2e8f0',
+              }}
+            >
               <button
                 type="button"
                 onClick={() => handleModeChange('applicants')}
-                className={`btn btn-sm ${mode === 'applicants' ? 'btn-primary' : 'btn-outline'}`}
-                style={{ borderRadius: 8, fontWeight: 700, padding: '8px 14px' }}
+                style={{
+                  border: 'none',
+                  borderRadius: 7,
+                  padding: '7px 14px',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: mode === 'applicants' ? '#ffffff' : 'transparent',
+                  color: mode === 'applicants' ? 'var(--maroon)' : '#475569',
+                  boxShadow: mode === 'applicants' ? '0 1px 3px rgba(15, 23, 42, 0.12)' : 'none',
+                  transition: 'all .15s ease',
+                }}
               >
                 Applicants ({apps.length})
               </button>
               <button
                 type="button"
                 onClick={() => handleModeChange('users')}
-                className={`btn btn-sm ${mode === 'users' ? 'btn-primary' : 'btn-outline'}`}
-                style={{ borderRadius: 8, fontWeight: 700, padding: '8px 14px' }}
+                style={{
+                  border: 'none',
+                  borderRadius: 7,
+                  padding: '7px 14px',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: mode === 'users' ? '#ffffff' : 'transparent',
+                  color: mode === 'users' ? 'var(--maroon)' : '#475569',
+                  boxShadow: mode === 'users' ? '0 1px 3px rgba(15, 23, 42, 0.12)' : 'none',
+                  transition: 'all .15s ease',
+                }}
               >
                 System Users / Offices ({systemUsers.length})
               </button>
             </div>
 
-            {/* Category Tabs */}
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.05em', color: '#475569', marginBottom: 8 }}>
-                Select Recipient Category
+            {/* Step 2: Category Filter Pills */}
+            <div style={{ marginBottom: 16, paddingBottom: 14, borderBottom: '1px solid #f1f5f9' }}>
+              <div style={{ fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.05em', color: '#64748b', marginBottom: 8 }}>
+                Recipient Category
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {mode === 'applicants' ? (
                   CATEGORIES.map((cat) => {
                     const count = apps.filter(cat.filter).length;
@@ -423,16 +453,18 @@ export default function Messages() {
                         key={cat.id}
                         type="button"
                         onClick={() => handleCategoryChange(cat.id)}
-                        className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
                         style={{
-                          justifyContent: 'center',
-                          padding: '9px 10px',
-                          fontWeight: 700,
-                          borderRadius: 8,
-                          whiteSpace: 'nowrap',
+                          padding: '6px 12px',
+                          fontSize: 12,
+                          fontWeight: active ? 700 : 600,
+                          borderRadius: 999,
+                          cursor: 'pointer',
+                          border: active ? '1px solid var(--maroon)' : '1px solid #e2e8f0',
+                          background: active ? '#fdf2f4' : '#f8fafc',
+                          color: active ? 'var(--maroon)' : '#475569',
                         }}
                       >
-                        {cat.label} ({count})
+                        {cat.label} <span style={{ opacity: 0.75 }}>({count})</span>
                       </button>
                     );
                   })
@@ -445,16 +477,18 @@ export default function Messages() {
                         key={cat.id}
                         type="button"
                         onClick={() => handleUserCategoryChange(cat.id)}
-                        className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
                         style={{
-                          justifyContent: 'center',
-                          padding: '9px 10px',
-                          fontWeight: 700,
-                          borderRadius: 8,
-                          whiteSpace: 'nowrap',
+                          padding: '6px 12px',
+                          fontSize: 12,
+                          fontWeight: active ? 700 : 600,
+                          borderRadius: 999,
+                          cursor: 'pointer',
+                          border: active ? '1px solid var(--maroon)' : '1px solid #e2e8f0',
+                          background: active ? '#fdf2f4' : '#f8fafc',
+                          color: active ? 'var(--maroon)' : '#475569',
                         }}
                       >
-                        {cat.label} ({count})
+                        {cat.label} <span style={{ opacity: 0.75 }}>({count})</span>
                       </button>
                     );
                   })
@@ -462,36 +496,56 @@ export default function Messages() {
               </div>
             </div>
 
-            {/* Quick Email Templates */}
-            <div style={{ marginBottom: 14 }}>
-              <div style={{ fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.05em', color: '#475569', marginBottom: 6 }}>
-                Email Template
+            {/* Step 3: Email Template + Save / Reset */}
+            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+              <div style={{ flex: '1 1 240px', minWidth: 200 }}>
+                <label htmlFor="dispatch_template" style={{ display: 'block', textTransform: 'uppercase', fontSize: 10.5, fontWeight: 800, letterSpacing: '.05em', color: '#64748b', marginBottom: 6 }}>
+                  Email Template
+                </label>
+                <select
+                  id="dispatch_template"
+                  value={activeTplId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    const list = mode === 'users' ? userTemplates : templates;
+                    const tpl = list.find((t) => t.id === nextId);
+                    if (tpl) {
+                      setActiveTplId(tpl.id);
+                      setSubject(tpl.subject);
+                      setMessage(tpl.body);
+                    }
+                  }}
+                  style={{ fontWeight: 600 }}
+                >
+                  {(mode === 'users' ? userTemplates : templates).map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>{tpl.label}</option>
+                  ))}
+                </select>
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {(mode === 'users' ? userTemplates : templates).map((tpl) => {
-                  const active = activeTplId === tpl.id;
-                  return (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveTplId(tpl.id);
-                        setSubject(tpl.subject);
-                        setMessage(tpl.body);
-                      }}
-                      className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
-                      style={{ borderRadius: 8, fontWeight: 600 }}
-                    >
-                      {tpl.label}
-                    </button>
-                  );
-                })}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={handleSaveTemplate}
+                  disabled={savingTpl}
+                  className="btn btn-success btn-sm"
+                  style={{ padding: '8px 14px', fontSize: 12, fontWeight: 700 }}
+                >
+                  {savingTpl ? 'Saving...' : 'Save Template'}
+                </button>
+                <button
+                  type="button"
+                  onClick={resetDefault}
+                  className="btn btn-outline btn-sm"
+                  style={{ padding: '8px 12px', fontSize: 12 }}
+                >
+                  Reset Default
+                </button>
               </div>
             </div>
 
             {/* Subject Line */}
             <div className="form-group">
-              <label htmlFor="dispatch_subject" style={{ textTransform: 'uppercase', fontSize: 10.5, letterSpacing: '.05em', color: '#475569' }}>
+              <label htmlFor="dispatch_subject" style={{ textTransform: 'uppercase', fontSize: 10.5, letterSpacing: '.05em', color: '#64748b' }}>
                 Email Subject Line
               </label>
               <input
@@ -506,12 +560,12 @@ export default function Messages() {
 
             {/* Message Body + Personalize Tokens */}
             <div className="form-group">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
-                <label htmlFor="dispatch_body" style={{ margin: 0, textTransform: 'uppercase', fontSize: 10.5, letterSpacing: '.05em', color: '#475569' }}>
-                  Message Body (Admin Email Content)
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                <label htmlFor="dispatch_body" style={{ margin: 0, textTransform: 'uppercase', fontSize: 10.5, letterSpacing: '.05em', color: '#64748b' }}>
+                  Message Body
                 </label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                  <span className="muted" style={{ fontSize: 11 }}>Personalize:</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                  <span className="muted" style={{ fontSize: 11, marginRight: 2 }}>Insert:</span>
                   {(mode === 'users' ? USER_TOKENS : PERSONALIZE_TOKENS).map((tok) => (
                     <button
                       key={tok}
@@ -532,33 +586,16 @@ export default function Messages() {
                       {tok}
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    onClick={handleSaveTemplate}
-                    disabled={savingTpl}
-                    className="btn btn-success btn-sm"
-                    style={{ padding: '2px 10px', fontSize: 11 }}
-                  >
-                    {savingTpl ? 'Saving...' : 'Save Template'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={resetDefault}
-                    className="btn btn-outline btn-sm"
-                    style={{ padding: '2px 8px', fontSize: 11 }}
-                  >
-                    Reset Default
-                  </button>
                 </div>
               </div>
               <textarea
                 ref={bodyRef}
                 id="dispatch_body"
-                rows={8}
+                rows={9}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 required
-                style={{ lineHeight: 1.5 }}
+                style={{ lineHeight: 1.55 }}
               />
             </div>
 

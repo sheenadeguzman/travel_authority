@@ -1638,6 +1638,28 @@ app.post('/api/messages/send-users', requireAuth, requireRole('admin', 'staff'),
       const subject = applyTokens(subjectTpl, u, tempPassword);
       const message = applyTokens(messageTpl, u, tempPassword);
       const textBody = `${message}\n\n— BSC Office of Internationalization and External Linkages (IELO)`;
+
+      let htmlMessage = escapeHtml(message);
+      if (u.username) {
+        const safeUser = escapeHtml(u.username);
+        const userBadge = `<strong style="background:#fdf2f4;color:#6b0f1a;border:1px solid #f2c6ce;padding:1px 7px;border-radius:5px;font-family:monospace;font-size:13.5px;">${safeUser}</strong>`;
+        htmlMessage = htmlMessage.replace(new RegExp(`(username:\\s*)${safeUser.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'), `$1${userBadge}`);
+      }
+      if (tempPassword) {
+        const safePass = escapeHtml(tempPassword);
+        const passBadge = `<strong style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:1px 8px;border-radius:5px;font-family:monospace;font-size:14px;letter-spacing:0.5px;">${safePass}</strong>`;
+        htmlMessage = htmlMessage.replaceAll(safePass, passBadge);
+      }
+
+      const credentialsCard = includesTempPassword ? `
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #6b0f1a;border-radius:8px;padding:14px 16px;margin:0 0 16px;font-size:13.5px;">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#64748b;margin-bottom:8px;">Your Login Credentials</div>
+          <div style="margin-bottom:6px;"><strong>Login Page:</strong> <a href="${systemLoginUrl}" style="color:#6b0f1a;font-weight:600;">${systemLoginUrl}</a></div>
+          <div style="margin-bottom:6px;"><strong>Username:</strong> <strong style="background:#fdf2f4;color:#6b0f1a;border:1px solid #f2c6ce;padding:2px 8px;border-radius:5px;font-family:monospace;">${escapeHtml(u.username)}</strong></div>
+          <div><strong>Temporary Password:</strong> <strong style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:2px 8px;border-radius:5px;font-family:monospace;letter-spacing:0.5px;">${escapeHtml(tempPassword)}</strong></div>
+        </div>
+      ` : '';
+
       const htmlBody = `
         <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
           <div style="background: #6b0f1a; color: #ffffff; padding: 16px 20px; border-bottom: 3px solid #d4af37;">
@@ -1645,7 +1667,8 @@ app.post('/api/messages/send-users', requireAuth, requireRole('admin', 'staff'),
             <div style="font-size: 17px; font-weight: 700; margin-top: 2px;">Internal Office Notice</div>
           </div>
           <div style="padding: 20px;">
-            <div style="white-space: pre-wrap; line-height: 1.55; margin: 0 0 16px;">${escapeHtml(message)}</div>
+            <div style="white-space: pre-wrap; line-height: 1.6; margin: 0 0 16px;">${htmlMessage}</div>
+            ${credentialsCard}
             <p style="margin: 18px 0 0; font-size: 12px; color: #64748b;">Sent by ${escapeHtml(req.user.full_name)} &bull; BSC Office of Internationalization and External Linkages (IELO)</p>
           </div>
         </div>

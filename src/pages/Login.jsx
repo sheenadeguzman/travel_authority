@@ -100,15 +100,15 @@ export default function Login({ onLogin }) {
               </div>
             </div>
 
-            <button type="submit" className="auth-submit" disabled={busy}>
-              {busy ? 'Signing in...' : 'Login →'}
-            </button>
-
-            <div style={{ textAlign: 'right', marginTop: 10 }}>
+            <div style={{ textAlign: 'right', marginTop: -6, marginBottom: 14 }}>
               <Link to="/forgot-password" style={{ fontSize: 13, color: 'var(--primary, #6b0f1a)' }}>
                 Forgot password?
               </Link>
             </div>
+
+            <button type="submit" className="auth-submit" disabled={busy}>
+              {busy ? 'Signing in...' : 'Login →'}
+            </button>
           </form>
 
           <div style={{ borderTop: '1px solid #f1f5f9', marginTop: 20, paddingTop: 14 }}>

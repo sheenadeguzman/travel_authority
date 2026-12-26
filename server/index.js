@@ -1427,6 +1427,7 @@ app.post('/api/messages/send', requireAuth, requireRole('admin', 'staff'), async
     let previewCount = 0;
     let skippedNoEmail = 0;
     let failedCount = 0;
+    let lastError = '';
 
     for (const appRow of rows) {
       if (!appRow.applicant_email) {
@@ -1468,17 +1469,26 @@ app.post('/api/messages/send', requireAuth, requireRole('admin', 'staff'), async
         html: htmlBody,
       });
 
+      const logSuffix = result.sent
+        ? ''
+        : result.reason === 'smtp_not_configured'
+          ? ' (Preview only: SMTP not configured)'
+          : ` (Failed: ${result.reason || 'unknown error'})`;
+
       await addLog(
         appRow.id,
         req.user,
         appRow.current_stage,
         'Message Sent',
-        `To: ${appRow.applicant_email} — Subject: ${subject}${result.sent ? '' : ' (Preview only: SMTP not configured)'}`
+        `To: ${appRow.applicant_email} — Subject: ${subject}${logSuffix}`
       );
 
       if (result.sent) sentCount += 1;
       else if (result.reason === 'smtp_not_configured') previewCount += 1;
-      else failedCount += 1;
+      else {
+        failedCount += 1;
+        lastError = result.reason || 'Unknown SMTP error';
+      }
     }
 
     if (sentCount > 0) {
@@ -1499,7 +1509,11 @@ app.post('/api/messages/send', requireAuth, requireRole('admin', 'staff'), async
       });
     }
 
-    return res.status(400).json({ error: skippedNoEmail > 0 ? 'Selected recipient(s) do not have email addresses on file.' : 'Failed to send email.' });
+    return res.status(400).json({
+      error: skippedNoEmail > 0
+        ? 'Selected recipient(s) do not have email addresses on file.'
+        : `Failed to send email${lastError ? `: ${lastError}` : '.'}`,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

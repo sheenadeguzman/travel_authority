@@ -290,7 +290,7 @@ export default function ApplicantPortal() {
                             {r.link && <a href={r.link} target="_blank" rel="noreferrer">{r.link} ↗</a>}
                           </div>
                         </div>
-                        <span className={`badge ${isVerified ? 'badge-green' : needsRev ? 'badge-orange' : uploaded.length > 0 ? 'badge-blue' : 'badge-gray'}`}>
+                        <span className={`badge ${isVerified ? 'badge-green' : needsRev ? 'badge-orange' : uploaded.length > 0 ? 'badge-teal' : 'badge-gray'}`}>
                           {isVerified
                             ? '✓ Verified'
                             : needsRev
@@ -315,8 +315,8 @@ export default function ApplicantPortal() {
                             )}
                           </div>
                           {(uploaded.length > 1 || !docVerified) && (
-                            <span className={`badge ${statusBadgeClass(doc.doc_status)}`}>
-                              {docVerified ? '✓ Verified' : statusLabel(doc.doc_status)}
+                            <span className={`badge ${doc.doc_status === 'pending' ? 'badge-indigo' : statusBadgeClass(doc.doc_status)}`}>
+                              {docVerified ? '✓ Verified' : doc.doc_status === 'pending' ? 'For Review' : statusLabel(doc.doc_status)}
                             </span>
                           )}
                         </div>

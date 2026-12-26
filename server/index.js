@@ -1640,6 +1640,13 @@ app.post('/api/messages/send-users', requireAuth, requireRole('admin', 'staff'),
       const textBody = `${message}\n\n— BSC Office of Internationalization and External Linkages (IELO)`;
 
       let htmlMessage = escapeHtml(message);
+      if (systemLoginUrl) {
+        const safeUrl = escapeHtml(systemLoginUrl);
+        htmlMessage = htmlMessage.replaceAll(
+          safeUrl,
+          `<a href="${safeUrl}" style="color:#6b0f1a;font-weight:600;text-decoration:underline;">${safeUrl}</a>`
+        );
+      }
       if (u.username) {
         const safeUser = escapeHtml(u.username);
         const userBadge = `<strong>${safeUser}</strong>`;
@@ -1795,6 +1802,11 @@ app.post('/api/messages/send', requireAuth, requireRole('admin', 'staff'), async
         `Applicant Portal: ${portalLink}\n\n` +
         `— BSC Office of Internationalization and External Linkages (IELO)`;
 
+      const safePortalLink = escapeHtml(portalLink);
+      const htmlBodyMessage = escapeHtml(message).replaceAll(
+        safePortalLink,
+        `<a href="${safePortalLink}" style="color:#6b0f1a;font-weight:600;text-decoration:underline;">${safePortalLink}</a>`
+      );
       const htmlBody = `
         <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
           <div style="background: #6b0f1a; color: #ffffff; padding: 16px 20px; border-bottom: 3px solid #d4af37;">
@@ -1802,7 +1814,7 @@ app.post('/api/messages/send', requireAuth, requireRole('admin', 'staff'), async
             <div style="font-size: 17px; font-weight: 700; margin-top: 2px;">Foreign Travel Authority Notice</div>
           </div>
           <div style="padding: 20px;">
-            <div style="white-space: pre-wrap; line-height: 1.55; margin: 0 0 16px;">${escapeHtml(message)}</div>
+            <div style="white-space: pre-wrap; line-height: 1.55; margin: 0 0 16px;">${htmlBodyMessage}</div>
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; font-size: 13px;">
               <div><strong>Tracking No.:</strong> ${escapeHtml(appRow.tracking_code)}</div>
               <div style="margin-top: 6px;"><strong>Applicant Portal:</strong> <a href="${portalLink}" style="color: #6b0f1a;">${portalLink}</a></div>

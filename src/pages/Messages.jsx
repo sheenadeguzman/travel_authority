@@ -19,6 +19,53 @@ Please review your checklist and submit any pending or updated documents through
 
 Thank you!`;
 
+const GUIDE_SUBJECT = 'How to Access & Submit Requirements — Travel Authority Portal ({tracking_code})';
+const GUIDE_BODY = `Hello {name},
+
+Greetings from Batanes State College — Office of Internationalization and External Linkages (IELO)!
+
+Below is your step-by-step guide on how to access the Foreign Travel Authority Applicant Portal and submit your requirements for {destination}:
+
+STEP 1: OPEN THE APPLICANT PORTAL
+Click this link in your browser (phone or computer):
+{portal_link}
+
+STEP 2: VERIFY YOUR APPLICATION
+In the "Verify Your Application" box, enter:
+- Tracking Code: {tracking_code}
+- Registered Email: (use the exact email address where you received this notice)
+Then click "Verify & Check Status".
+
+STEP 3: CHECK YOUR PROGRESS & CHECKLIST
+Once verified, you will see three tabs:
+- Progress Tracker — shows your current stage ({stage}) and approval status.
+- Assessment Reqs — list of required travel assessment documents.
+- IAS Submission — documents required for CHED-IAS submission.
+
+STEP 4: UPLOAD YOUR REQUIREMENTS
+1. Under "Upload Travel Requirements", select the Requirement Type from the dropdown.
+2. Click "Choose File" and select your document.
+   - Accepted formats: PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, TXT, PNG, JPG, JPEG, WEBP, GIF
+   - Maximum file size: 10 MB per file
+3. Click "Upload Requirement".
+4. Repeat until all required items are uploaded.
+
+UNDERSTANDING YOUR DOCUMENT STATUS
+- Gray "Pending" — no file uploaded yet
+- Teal "Uploaded" — file received by the system
+- Purple "For Review" — waiting for IELO staff verification
+- Orange "Needs Revision" — please check the reviewer note and upload an updated file
+- Green "✓ Verified" — approved and complete
+
+If you need assistance or need to update your registered email address, please reply to this email or contact the IELO Office.
+
+Thank you!`;
+
+const EMAIL_TEMPLATES = [
+  { id: 'notice', label: 'Requirements Notice', subject: DEFAULT_SUBJECT, body: DEFAULT_BODY },
+  { id: 'guide', label: 'How to Use Portal (Step-by-Step)', subject: GUIDE_SUBJECT, body: GUIDE_BODY },
+];
+
 const PERSONALIZE_TOKENS = ['{name}', '{tracking_code}', '{destination}', '{stage}', '{portal_link}'];
 
 const CATEGORIES = [
@@ -189,6 +236,32 @@ export default function Messages() {
                       }}
                     >
                       {cat.label} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Quick Email Templates */}
+            <div style={{ marginBottom: 14 }}>
+              <div style={{ fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.05em', color: '#475569', marginBottom: 6 }}>
+                Email Template
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {EMAIL_TEMPLATES.map((tpl) => {
+                  const active = subject === tpl.subject;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => {
+                        setSubject(tpl.subject);
+                        setMessage(tpl.body);
+                      }}
+                      className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                      style={{ borderRadius: 8, fontWeight: 600 }}
+                    >
+                      {tpl.label}
                     </button>
                   );
                 })}

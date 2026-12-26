@@ -165,6 +165,15 @@ CREATE TABLE IF NOT EXISTS public.password_resets (
 
 CREATE INDEX IF NOT EXISTS idx_password_resets_user ON public.password_resets (user_id, created_at DESC);
 
+-- Editable Email Templates (managed directly from Messages & Email UI)
+CREATE TABLE IF NOT EXISTS public.email_templates (
+  template_key VARCHAR(40) PRIMARY KEY,
+  label VARCHAR(120) NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Enable Row Level Security (RLS) on all tables in public schema.
 -- The Express backend connects directly using Postgres/service credentials,
 -- so locking down anon/authenticated access via RLS keeps the Data API secure.
@@ -174,6 +183,7 @@ ALTER TABLE public.applications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.application_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.application_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.password_resets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.email_templates ENABLE ROW LEVEL SECURITY;
 
 -- Private Storage bucket for uploaded travel documents
 INSERT INTO storage.buckets (id, name, public)

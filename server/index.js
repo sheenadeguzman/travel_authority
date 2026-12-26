@@ -1519,6 +1519,42 @@ app.patch('/api/applications/:id', requireAuth, requireRole('admin', 'staff'), a
 });
 
 // Messages / Email Composer endpoints (Admin & Staff)
+app.get('/api/messages/templates', requireAuth, requireRole('admin', 'staff'), async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      'SELECT template_key, label, subject, body, updated_at FROM email_templates ORDER BY template_key ASC'
+    );
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/messages/templates/:key', requireAuth, requireRole('admin', 'staff'), async (req, res) => {
+  try {
+    const key = String(req.params.key || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    const label = String(req.body?.label || key).trim();
+    const subject = String(req.body?.subject || '').trim();
+    const body = String(req.body?.body || '').trim();
+    if (!key || !subject || !body) {
+      return res.status(400).json({ error: 'Template key, subject, and message body are required.' });
+    }
+    await pool.query(
+      `INSERT INTO email_templates (template_key, label, subject, body, updated_at)
+       VALUES (?, ?, ?, ?, NOW())
+       ON CONFLICT (template_key) DO UPDATE SET
+         label = EXCLUDED.label,
+         subject = EXCLUDED.subject,
+         body = EXCLUDED.body,
+         updated_at = NOW()`,
+      [key, label, subject, body]
+    );
+    res.json({ message: `Template "${label}" saved!` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/messages/history', requireAuth, requireRole('admin', 'staff'), async (_req, res) => {
   try {
     const [rows] = await pool.query(

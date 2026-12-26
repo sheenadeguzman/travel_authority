@@ -81,21 +81,44 @@ export default function Messages() {
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
+  const [templates, setTemplates] = useState(EMAIL_TEMPLATES);
+  const [activeTplId, setActiveTplId] = useState('notice');
   const [subject, setSubject] = useState(DEFAULT_SUBJECT);
   const [message, setMessage] = useState(DEFAULT_BODY);
+  const [savingTpl, setSavingTpl] = useState(false);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState(null);
   const bodyRef = useRef(null);
 
   async function loadData(selectAllInitial = false) {
     try {
-      const [appRows, histRows] = await Promise.all([
+      const [appRows, histRows, savedTemplates] = await Promise.all([
         apiFetch('/api/applications'),
         apiFetch('/api/messages/history'),
+        apiFetch('/api/messages/templates').catch(() => []),
       ]);
       const list = appRows || [];
       setApps(list);
       setHistory(histRows || []);
+
+      if (Array.isArray(savedTemplates) && savedTemplates.length > 0) {
+        const byKey = {};
+        for (const t of savedTemplates) byKey[t.template_key] = t;
+        const merged = EMAIL_TEMPLATES.map((def) =>
+          byKey[def.id]
+            ? { ...def, label: byKey[def.id].label || def.label, subject: byKey[def.id].subject, body: byKey[def.id].body }
+            : def
+        );
+        setTemplates(merged);
+        if (selectAllInitial) {
+          const initialTpl = merged.find((t) => t.id === 'notice') || merged[0];
+          if (initialTpl) {
+            setSubject(initialTpl.subject);
+            setMessage(initialTpl.body);
+          }
+        }
+      }
+
       if (selectAllInitial) {
         setSelectedIds(list.filter((a) => a.applicant_email).map((a) => a.id));
       }
@@ -164,8 +187,39 @@ export default function Messages() {
   }
 
   function resetDefault() {
-    setSubject(DEFAULT_SUBJECT);
-    setMessage(DEFAULT_BODY);
+    const def = EMAIL_TEMPLATES.find((t) => t.id === activeTplId) || EMAIL_TEMPLATES[0];
+    setSubject(def.subject);
+    setMessage(def.body);
+  }
+
+  async function handleSaveTemplate() {
+    const current = templates.find((t) => t.id === activeTplId) || EMAIL_TEMPLATES[0];
+    if (!subject.trim() || !message.trim()) {
+      setFlash({ type: 'error', text: 'Please enter both subject and message body before saving.' });
+      return;
+    }
+    setSavingTpl(true);
+    setFlash(null);
+    try {
+      const res = await apiFetch(`/api/messages/templates/${encodeURIComponent(current.id)}`, {
+        method: 'PUT',
+        body: {
+          label: current.label,
+          subject: subject.trim(),
+          body: message.trim(),
+        },
+      });
+      setTemplates((prev) =>
+        prev.map((t) =>
+          t.id === current.id ? { ...t, subject: subject.trim(), body: message.trim() } : t
+        )
+      );
+      setFlash({ type: 'success', text: res.message || 'Template saved!' });
+    } catch (err) {
+      setFlash({ type: 'error', text: err.message });
+    } finally {
+      setSavingTpl(false);
+    }
   }
 
   async function handleSend(e) {
@@ -248,13 +302,14 @@ export default function Messages() {
                 Email Template
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {EMAIL_TEMPLATES.map((tpl) => {
-                  const active = subject === tpl.subject;
+                {templates.map((tpl) => {
+                  const active = activeTplId === tpl.id;
                   return (
                     <button
                       key={tpl.id}
                       type="button"
                       onClick={() => {
+                        setActiveTplId(tpl.id);
                         setSubject(tpl.subject);
                         setMessage(tpl.body);
                       }}
@@ -311,6 +366,15 @@ export default function Messages() {
                       {tok}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={handleSaveTemplate}
+                    disabled={savingTpl}
+                    className="btn btn-success btn-sm"
+                    style={{ padding: '2px 10px', fontSize: 11 }}
+                  >
+                    {savingTpl ? 'Saving...' : 'Save Template'}
+                  </button>
                   <button
                     type="button"
                     onClick={resetDefault}

@@ -186,6 +186,22 @@ export async function ensureSchemaUpgrades() {
  * the first time the Supabase PostgreSQL database is empty.
  */
 export async function ensureSeedData() {
+  // Fast path: if schema exists and users are already seeded, skip 10+ cold-start queries
+  const [quickCheck] = await pool.query(
+    `SELECT to_regclass('public.users') AS users_tbl`
+  );
+  if (!quickCheck[0]?.users_tbl) {
+    throw new Error(
+      'Database tables not found. Please run database.supabase.sql in your Supabase SQL Editor first.'
+    );
+  }
+  const [existingUsers] = await pool.query(
+    `SELECT COUNT(*)::int AS cnt FROM users`
+  );
+  if (Number(existingUsers[0].cnt) >= 6) {
+    return;
+  }
+
   await ensureSchemaUpgrades();
 
   const [adminCheck] = await pool.query(

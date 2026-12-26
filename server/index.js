@@ -518,65 +518,66 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
       });
     }
 
-    const [stageRows] = await pool.query(
-      'SELECT current_stage, COUNT(*) AS cnt FROM applications GROUP BY current_stage'
-    );
+    const [
+      [stageRows],
+      [statusRows],
+      [[{ total }]],
+      [[{ acadPending }]],
+      [[{ iasPending }]],
+      [[{ bottleneckCount }]],
+      [[{ totalBudget }]],
+      [byDepartment],
+      [avgByStage],
+      [parallelApps],
+      [recentApps],
+    ] = await Promise.all([
+      pool.query('SELECT current_stage, COUNT(*)::int AS cnt FROM applications GROUP BY current_stage'),
+      pool.query('SELECT overall_status, COUNT(*)::int AS cnt FROM applications GROUP BY overall_status'),
+      pool.query('SELECT COUNT(*)::int AS total FROM applications'),
+      pool.query("SELECT COUNT(*)::int AS \"acadPending\" FROM applications WHERE current_stage = 'parallel_review' AND acad_council_status = 'pending'"),
+      pool.query("SELECT COUNT(*)::int AS \"iasPending\" FROM applications WHERE current_stage = 'parallel_review' AND ias_status = 'pending'"),
+      pool.query(
+        `SELECT COUNT(*)::int AS "bottleneckCount" FROM applications
+         WHERE current_stage <> 'completed' AND overall_status <> 'disapproved'
+           AND EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int >= 5`
+      ),
+      pool.query('SELECT COALESCE(SUM(estimated_budget), 0) AS "totalBudget" FROM applications'),
+      pool.query(
+        `SELECT department, COUNT(*)::int AS cnt, COALESCE(SUM(estimated_budget), 0) AS budget
+         FROM applications
+         GROUP BY department
+         ORDER BY cnt DESC, budget DESC
+         LIMIT 8`
+      ),
+      pool.query(
+        `SELECT current_stage,
+                COUNT(*)::int AS cnt,
+                ROUND(AVG(EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))), 1) AS avg_days
+         FROM applications
+         WHERE current_stage <> 'completed' AND overall_status <> 'disapproved'
+         GROUP BY current_stage`
+      ),
+      pool.query(
+        `SELECT id, tracking_code, applicant_name, destination, start_date,
+                acad_council_status, acad_reference_no, ias_status, ias_reference_no,
+                EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int AS days_in_stage,
+                updated_at
+         FROM applications WHERE current_stage = 'parallel_review' ORDER BY days_in_stage DESC, updated_at DESC LIMIT 6`
+      ),
+      pool.query(
+        `SELECT id, tracking_code, applicant_name, department, destination, start_date,
+                current_stage, overall_status,
+                EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int AS days_in_stage,
+                updated_at
+         FROM applications ORDER BY updated_at DESC LIMIT 8`
+      ),
+    ]);
+
     const stageCounts = {};
     for (const r of stageRows) stageCounts[r.current_stage] = Number(r.cnt);
 
-    const [statusRows] = await pool.query(
-      'SELECT overall_status, COUNT(*) AS cnt FROM applications GROUP BY overall_status'
-    );
     const statusCounts = {};
     for (const r of statusRows) statusCounts[r.overall_status] = Number(r.cnt);
-
-    const [[{ total }]] = await pool.query('SELECT COUNT(*)::int AS total FROM applications');
-    const [[{ acadPending }]] = await pool.query(
-      "SELECT COUNT(*)::int AS \"acadPending\" FROM applications WHERE current_stage = 'parallel_review' AND acad_council_status = 'pending'"
-    );
-    const [[{ iasPending }]] = await pool.query(
-      "SELECT COUNT(*)::int AS \"iasPending\" FROM applications WHERE current_stage = 'parallel_review' AND ias_status = 'pending'"
-    );
-    const [[{ bottleneckCount }]] = await pool.query(
-      `SELECT COUNT(*)::int AS "bottleneckCount" FROM applications
-       WHERE current_stage <> 'completed' AND overall_status <> 'disapproved'
-         AND EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int >= 5`
-    );
-    const [[{ totalBudget }]] = await pool.query(
-      'SELECT COALESCE(SUM(estimated_budget), 0) AS "totalBudget" FROM applications'
-    );
-
-    const [byDepartment] = await pool.query(
-      `SELECT department, COUNT(*)::int AS cnt, COALESCE(SUM(estimated_budget), 0) AS budget
-       FROM applications
-       GROUP BY department
-       ORDER BY cnt DESC, budget DESC
-       LIMIT 8`
-    );
-
-    const [avgByStage] = await pool.query(
-      `SELECT current_stage,
-              COUNT(*)::int AS cnt,
-              ROUND(AVG(EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))), 1) AS avg_days
-       FROM applications
-       WHERE current_stage <> 'completed' AND overall_status <> 'disapproved'
-       GROUP BY current_stage`
-    );
-
-    const [parallelApps] = await pool.query(
-      `SELECT id, tracking_code, applicant_name, destination, start_date,
-              acad_council_status, acad_reference_no, ias_status, ias_reference_no,
-              EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int AS days_in_stage,
-              updated_at
-       FROM applications WHERE current_stage = 'parallel_review' ORDER BY days_in_stage DESC, updated_at DESC LIMIT 6`
-    );
-    const [recentApps] = await pool.query(
-      `SELECT id, tracking_code, applicant_name, department, destination, start_date,
-              current_stage, overall_status,
-              EXTRACT(DAY FROM (NOW() - COALESCE(stage_entered_at, updated_at)))::int AS days_in_stage,
-              updated_at
-       FROM applications ORDER BY updated_at DESC LIMIT 8`
-    );
 
     res.json({
       total: Number(total),

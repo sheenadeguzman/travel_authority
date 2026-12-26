@@ -1601,13 +1601,24 @@ app.post('/api/messages/send-users', requireAuth, requireRole('admin', 'staff'),
       }[r] || String(r || '').toUpperCase());
 
     const systemLoginUrl = loginUrl();
-    const applyTokens = (str, u) =>
+    const includesTempPassword = /\{temp_password\}/i.test(messageTpl) || /\{temp_password\}/i.test(subjectTpl);
+    const generateTempPassword = () => {
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+      let out = 'BSC-';
+      for (let i = 0; i < 8; i += 1) {
+        out += alphabet[crypto.randomInt(0, alphabet.length)];
+      }
+      return out;
+    };
+
+    const applyTokens = (str, u, tempPassword = '') =>
       String(str)
         .replace(/\{name\}/gi, u.full_name || '')
         .replace(/\{username\}/gi, u.username || '')
         .replace(/\{role\}/gi, roleLabel(u.role))
         .replace(/\{office\}/gi, u.office || '')
-        .replace(/\{login_url\}/gi, systemLoginUrl);
+        .replace(/\{login_url\}/gi, systemLoginUrl)
+        .replace(/\{temp_password\}/gi, tempPassword);
 
     let sentCount = 0;
     let previewCount = 0;
@@ -1620,8 +1631,19 @@ app.post('/api/messages/send-users', requireAuth, requireRole('admin', 'staff'),
         skippedNoEmail += 1;
         continue;
       }
-      const subject = applyTokens(subjectTpl, u);
-      const message = applyTokens(messageTpl, u);
+
+      let tempPassword = '';
+      if (includesTempPassword) {
+        tempPassword = generateTempPassword();
+        const newHash = await bcrypt.hash(tempPassword, 10);
+        await pool.query(
+          'UPDATE users SET password_hash = ?, must_change_password = TRUE WHERE id = ?',
+          [newHash, u.id]
+        );
+      }
+
+      const subject = applyTokens(subjectTpl, u, tempPassword);
+      const message = applyTokens(messageTpl, u, tempPassword);
       const textBody = `${message}\n\n— BSC Office of Internationalization and External Linkages (IELO)`;
       const htmlBody = `
         <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">

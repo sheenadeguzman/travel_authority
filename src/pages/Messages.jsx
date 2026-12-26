@@ -72,7 +72,7 @@ This is to inform you regarding your access to the Foreign Travel Authority Syst
 HOW TO ACCESS YOUR ACCOUNT:
 1. Open the system login page: {login_url}
 2. Enter your username: {username}
-3. Enter your password (for first-time users, please use the temporary/default password provided by the System Administrator).
+3. Enter your temporary password: {temp_password}
 
 FIRST-TIME LOGIN REMINDER:
 Upon your first sign-in, the system will automatically require you to set a new personal password to secure your account. Please make sure your email address in Settings is up to date so you can receive OTP recovery codes if you ever forget your password.
@@ -95,7 +95,7 @@ const USER_TEMPLATES = [
 ];
 
 const PERSONALIZE_TOKENS = ['{name}', '{tracking_code}', '{destination}', '{stage}', '{portal_link}'];
-const USER_TOKENS = ['{name}', '{username}', '{role}', '{office}', '{login_url}'];
+const USER_TOKENS = ['{name}', '{username}', '{role}', '{office}', '{login_url}', '{temp_password}'];
 
 const USER_CATEGORIES = [
   { id: 'all', label: 'All Users', filter: () => true },

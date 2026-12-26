@@ -41,6 +41,6 @@ export async function sendNotificationEmail({ to, subject, text, html }) {
 }
 
 export function portalUrlFor(trackingCode) {
-  const base = (process.env.APP_BASE_URL || 'http://localhost:5173').replace(/\/+$/, '');
+  const base = (process.env.APP_BASE_URL || process.env.APP_URL || 'http://localhost:5173').replace(/\/+$/, '');
   return `${base}/portal?code=${encodeURIComponent(trackingCode)}`;
 }

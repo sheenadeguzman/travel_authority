@@ -1602,14 +1602,7 @@ app.post('/api/messages/send-users', requireAuth, requireRole('admin', 'staff'),
 
     const systemLoginUrl = loginUrl();
     const includesTempPassword = /\{temp_password\}/i.test(messageTpl) || /\{temp_password\}/i.test(subjectTpl);
-    const generateTempPassword = () => {
-      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-      let out = 'BSC-';
-      for (let i = 0; i < 8; i += 1) {
-        out += alphabet[crypto.randomInt(0, alphabet.length)];
-      }
-      return out;
-    };
+    const generateTempPassword = () => `BSC-${crypto.randomInt(100000, 1000000)}`;
 
     const applyTokens = (str, u, tempPassword = '') =>
       String(str)

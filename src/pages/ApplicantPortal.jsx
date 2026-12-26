@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch, uploadDocumentSmart } from '../api.js';
+import Toast from '../components/Toast.jsx';
 import { ApplicationFlowchart } from '../components/Flowchart.jsx';
 import {
   formatBytes,
@@ -142,7 +143,7 @@ export default function ApplicantPortal() {
         </form>
       </div>
 
-      {msg && <div className={`alert alert-${msg.type}`}>{msg.text}</div>}
+      <Toast message={msg?.text} type={msg?.type} onClose={() => setMsg(null)} />
 
       {app && (
         <>

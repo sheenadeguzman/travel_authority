@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../api.js';
+import Toast from '../components/Toast.jsx';
 
 export default function Requirements() {
   const [items, setItems] = useState([]);
@@ -52,7 +53,7 @@ export default function Requirements() {
 
   return (
     <>
-      {flash && <div className={`alert alert-${flash.type}`}>{flash.text}</div>}
+      <Toast message={flash?.text} type={flash?.type} onClose={() => setFlash(null)} />
 
       <div className="card">
         <div className="card-header">

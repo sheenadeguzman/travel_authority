@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch, setToken } from '../api.js';
+import Toast from '../components/Toast.jsx';
 
 function EyeIcon({ open }) {
   return open ? (
@@ -110,7 +111,7 @@ export default function Settings({ user, onUserUpdated }) {
           <span className={`role-pill role-${user?.role}`}>{user?.role}</span>
         </div>
 
-        {profileFlash && <div className={`alert alert-${profileFlash.type}`}>{profileFlash.text}</div>}
+        <Toast message={profileFlash?.text} type={profileFlash?.type} onClose={() => setProfileFlash(null)} />
 
         <form onSubmit={saveProfile}>
           <div className="form-group">
@@ -166,7 +167,7 @@ export default function Settings({ user, onUserUpdated }) {
           </div>
         </div>
 
-        {passFlash && <div className={`alert alert-${passFlash.type}`}>{passFlash.text}</div>}
+        <Toast message={passFlash?.text} type={passFlash?.type} onClose={() => setPassFlash(null)} />
 
         <form onSubmit={savePassword} autoComplete="off">
           <div className="form-group">

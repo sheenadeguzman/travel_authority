@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../api.js';
+import Toast from '../components/Toast.jsx';
 import { formatDateTime, stageLabel, statusBadgeClass, statusLabel } from '../constants.js';
 
 const DEFAULT_SUBJECT = 'Notice of Pending Requirements: Foreign Travel Authority ({tracking_code})';
@@ -188,12 +189,6 @@ export default function Messages() {
   useEffect(() => {
     loadData(true);
   }, []);
-
-  useEffect(() => {
-    if (!flash || flash.type === 'error') return;
-    const timer = setTimeout(() => setFlash(null), 5000);
-    return () => clearTimeout(timer);
-  }, [flash]);
 
   const categoryApps = useMemo(() => {
     const cat = CATEGORIES.find((c) => c.id === category) || CATEGORIES[0];
@@ -383,65 +378,7 @@ export default function Messages() {
 
   return (
     <>
-      {flash && (
-        <div
-          role="status"
-          aria-live="polite"
-          style={{
-            position: 'fixed',
-            right: 22,
-            bottom: 22,
-            zIndex: 1200,
-            maxWidth: 360,
-            minWidth: 260,
-            padding: '13px 16px',
-            borderRadius: 12,
-            background: '#ffffff',
-            border: `1px solid ${flash.type === 'success' ? '#86efac' : flash.type === 'error' ? '#fca5a5' : '#93c5fd'}`,
-            borderLeft: `4px solid ${flash.type === 'success' ? '#16a34a' : flash.type === 'error' ? '#dc2626' : '#2563eb'}`,
-            boxShadow: '0 12px 30px rgba(15, 23, 42, 0.16)',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: 10,
-          }}
-        >
-          <span
-            style={{
-              width: 22,
-              height: 22,
-              borderRadius: '50%',
-              flexShrink: 0,
-              display: 'grid',
-              placeItems: 'center',
-              fontSize: 12,
-              fontWeight: 800,
-              color: '#ffffff',
-              background: flash.type === 'success' ? '#16a34a' : flash.type === 'error' ? '#dc2626' : '#2563eb',
-            }}
-          >
-            {flash.type === 'success' ? '✓' : flash.type === 'error' ? '!' : 'i'}
-          </span>
-          <div style={{ flex: 1, fontSize: 13, fontWeight: 600, color: '#0f172a', lineHeight: 1.45 }}>
-            {flash.text}
-          </div>
-          <button
-            type="button"
-            onClick={() => setFlash(null)}
-            aria-label="Close notification"
-            style={{
-              border: 'none',
-              background: 'transparent',
-              color: '#64748b',
-              fontSize: 16,
-              lineHeight: 1,
-              cursor: 'pointer',
-              padding: 0,
-            }}
-          >
-            ×
-          </button>
-        </div>
-      )}
+      <Toast message={flash?.text} type={flash?.type} onClose={() => setFlash(null)} />
 
       <div className="dispatch-grid">
         {/* Left: Dispatch Hub */}
@@ -669,6 +606,11 @@ export default function Messages() {
                 required
                 style={{ lineHeight: 1.55 }}
               />
+              {mode === 'users' && (/\{temp_password\}/i.test(message) || /\{temp_password\}/i.test(subject)) && (
+                <div style={{ marginTop: 6, fontSize: 11.5, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '6px 10px' }}>
+                  Note: Sending with <strong>{'{temp_password}'}</strong> will reset each selected user&apos;s password to a new 6-digit temporary code (<code>BSC-XXXXXX</code>) and require them to change it on next login. Remove it if you are sending a regular announcement.
+                </div>
+              )}
             </div>
 
             {/* Target Queue Checklist */}

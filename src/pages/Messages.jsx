@@ -1,0 +1,417 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { apiFetch } from '../api.js';
+import { formatDateTime, stageLabel, statusBadgeClass, statusLabel } from '../constants.js';
+
+const DEFAULT_SUBJECT = 'Official Notice: Foreign Travel Authority Requirements ({tracking_code})';
+const DEFAULT_BODY = `Hello {name},
+
+Greetings from Batanes State College — Office of Internationalization and External Linkages (IELO)!
+
+This is an official notice regarding your Foreign Travel Authority request for {destination}.
+
+ACCESS & SUBMISSION INSTRUCTIONS:
+1. Tracking No.: {tracking_code}
+2. Current Stage: {stage}
+3. Applicant Portal: {portal_link}
+
+Please review your checklist and submit any pending or updated documents through the portal above.
+
+Thank you!`;
+
+const PERSONALIZE_TOKENS = ['{name}', '{tracking_code}', '{destination}', '{stage}', '{portal_link}'];
+
+const CATEGORIES = [
+  { id: 'all', label: 'All Applicants', filter: () => true },
+  { id: 'for_requirements', label: 'For Requirements', filter: (a) => a.overall_status === 'for_requirements' },
+  { id: 'for_verification', label: 'For Verification', filter: (a) => a.overall_status === 'for_verification' },
+  { id: 'ready_revision', label: 'Ready / Revision', filter: (a) => ['ready_to_forward', 'for_revision'].includes(a.overall_status) },
+];
+
+export default function Messages() {
+  const [apps, setApps] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [category, setCategory] = useState('all');
+  const [search, setSearch] = useState('');
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [subject, setSubject] = useState(DEFAULT_SUBJECT);
+  const [message, setMessage] = useState(DEFAULT_BODY);
+  const [busy, setBusy] = useState(false);
+  const [flash, setFlash] = useState(null);
+  const bodyRef = useRef(null);
+
+  async function loadData(selectAllInitial = false) {
+    try {
+      const [appRows, histRows] = await Promise.all([
+        apiFetch('/api/applications'),
+        apiFetch('/api/messages/history'),
+      ]);
+      const list = appRows || [];
+      setApps(list);
+      setHistory(histRows || []);
+      if (selectAllInitial) {
+        setSelectedIds(list.filter((a) => a.applicant_email).map((a) => a.id));
+      }
+    } catch (err) {
+      setFlash({ type: 'error', text: err.message });
+    }
+  }
+
+  useEffect(() => {
+    loadData(true);
+  }, []);
+
+  const categoryApps = useMemo(() => {
+    const cat = CATEGORIES.find((c) => c.id === category) || CATEGORIES[0];
+    return apps.filter(cat.filter);
+  }, [apps, category]);
+
+  const visibleApps = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return categoryApps;
+    return categoryApps.filter(
+      (a) =>
+        String(a.applicant_name || '').toLowerCase().includes(q) ||
+        String(a.applicant_email || '').toLowerCase().includes(q) ||
+        String(a.tracking_code || '').toLowerCase().includes(q) ||
+        String(a.department || '').toLowerCase().includes(q) ||
+        String(a.destination || '').toLowerCase().includes(q)
+    );
+  }, [categoryApps, search]);
+
+  function handleCategoryChange(nextCatId) {
+    setCategory(nextCatId);
+    const cat = CATEGORIES.find((c) => c.id === nextCatId) || CATEGORIES[0];
+    setSelectedIds(apps.filter(cat.filter).filter((a) => a.applicant_email).map((a) => a.id));
+  }
+
+  function toggleId(id) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  const allVisibleSelected =
+    visibleApps.length > 0 && visibleApps.every((a) => selectedIds.includes(a.id));
+
+  function toggleClearOrAll() {
+    if (selectedIds.length > 0 && allVisibleSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(visibleApps.filter((a) => a.applicant_email).map((a) => a.id));
+    }
+  }
+
+  function insertToken(token) {
+    const el = bodyRef.current;
+    if (!el) {
+      setMessage((m) => `${m}${token}`);
+      return;
+    }
+    const start = el.selectionStart ?? message.length;
+    const end = el.selectionEnd ?? message.length;
+    const next = message.slice(0, start) + token + message.slice(end);
+    setMessage(next);
+    setTimeout(() => {
+      el.focus();
+      el.setSelectionRange(start + token.length, start + token.length);
+    }, 0);
+  }
+
+  function resetDefault() {
+    setSubject(DEFAULT_SUBJECT);
+    setMessage(DEFAULT_BODY);
+  }
+
+  async function handleSend(e) {
+    e.preventDefault();
+    if (selectedIds.length === 0 || !subject.trim() || !message.trim()) return;
+    setBusy(true);
+    setFlash(null);
+    try {
+      const res = await apiFetch('/api/messages/send', {
+        method: 'POST',
+        body: {
+          application_ids: selectedIds,
+          subject: subject.trim(),
+          message: message.trim(),
+        },
+      });
+      setFlash({ type: res.sent ? 'success' : 'info', text: res.message });
+      await loadData(false);
+    } catch (err) {
+      setFlash({ type: 'error', text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      {flash && <div className={`alert alert-${flash.type}`}>{flash.text}</div>}
+
+      <div className="dispatch-grid">
+        {/* Left: Dispatch Hub */}
+        <div className="card card-accent-top" style={{ padding: 20 }}>
+          <div style={{ marginBottom: 16 }}>
+            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--maroon)', display: 'flex', alignItems: 'center', gap: 8, letterSpacing: '.02em', textTransform: 'uppercase' }}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="2" y="4" width="20" height="16" rx="2" />
+                <polyline points="22,6 12,13 2,6" />
+              </svg>
+              <span>Email &amp; Advisory Dispatch Hub</span>
+            </h2>
+            <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>
+              Type and send custom emails and portal notifications directly to Travel Authority applicants.
+            </div>
+          </div>
+
+          <form onSubmit={handleSend}>
+            {/* Category Tabs */}
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.05em', color: '#475569', marginBottom: 8 }}>
+                Select Recipient Category
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8 }}>
+                {CATEGORIES.map((cat) => {
+                  const count = apps.filter(cat.filter).length;
+                  const active = category === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => handleCategoryChange(cat.id)}
+                      className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                      style={{
+                        justifyContent: 'center',
+                        padding: '9px 10px',
+                        fontWeight: 700,
+                        borderRadius: 8,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {cat.label} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Subject Line */}
+            <div className="form-group">
+              <label htmlFor="dispatch_subject" style={{ textTransform: 'uppercase', fontSize: 10.5, letterSpacing: '.05em', color: '#475569' }}>
+                Email Subject Line
+              </label>
+              <input
+                id="dispatch_subject"
+                type="text"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                required
+                style={{ fontWeight: 600 }}
+              />
+            </div>
+
+            {/* Message Body + Personalize Tokens */}
+            <div className="form-group">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
+                <label htmlFor="dispatch_body" style={{ margin: 0, textTransform: 'uppercase', fontSize: 10.5, letterSpacing: '.05em', color: '#475569' }}>
+                  Message Body (Admin Email Content)
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                  <span className="muted" style={{ fontSize: 11 }}>Personalize:</span>
+                  {PERSONALIZE_TOKENS.map((tok) => (
+                    <button
+                      key={tok}
+                      type="button"
+                      onClick={() => insertToken(tok)}
+                      style={{
+                        padding: '2px 7px',
+                        borderRadius: 5,
+                        border: '1px solid #cbd5e1',
+                        background: '#f8fafc',
+                        color: 'var(--navy)',
+                        fontSize: 11,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        fontFamily: 'monospace',
+                      }}
+                    >
+                      {tok}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={resetDefault}
+                    className="btn btn-outline btn-sm"
+                    style={{ padding: '2px 8px', fontSize: 11 }}
+                  >
+                    Reset Default
+                  </button>
+                </div>
+              </div>
+              <textarea
+                ref={bodyRef}
+                id="dispatch_body"
+                rows={8}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                required
+                style={{ lineHeight: 1.5 }}
+              />
+            </div>
+
+            {/* Target Queue Checklist */}
+            <div style={{ marginTop: 6, marginBottom: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                <span style={{ fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.05em', color: '#475569' }}>
+                  Target Queue ({selectedIds.length} of {visibleApps.length} selected)
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: '1 1 220px', justifyContent: 'flex-end' }}>
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search recipient..."
+                    style={{ flex: '1 1 160px', minWidth: 0, maxWidth: 220, padding: '6px 10px', fontSize: 12 }}
+                  />
+                  <button
+                    type="button"
+                    onClick={toggleClearOrAll}
+                    className="btn btn-sm"
+                    style={{ background: '#fef3c7', border: '1px solid #fcd34d', color: '#92400e', fontWeight: 700, padding: '5px 11px' }}
+                  >
+                    {selectedIds.length > 0 && allVisibleSelected ? 'Clear All' : 'Select All'}
+                  </button>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  border: '1px solid var(--border)',
+                  borderRadius: 10,
+                  maxHeight: 270,
+                  overflowY: 'auto',
+                  background: '#fff',
+                }}
+              >
+                {visibleApps.length === 0 ? (
+                  <div className="empty-state" style={{ padding: 24 }}>No matching recipients in this category.</div>
+                ) : (
+                  visibleApps.map((a, idx) => {
+                    const checked = selectedIds.includes(a.id);
+                    const hasEmail = Boolean(a.applicant_email);
+                    return (
+                      <label
+                        key={a.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: '6px 11px',
+                          padding: '10px 14px',
+                          borderBottom: idx === visibleApps.length - 1 ? 'none' : '1px solid var(--border)',
+                          cursor: hasEmail ? 'pointer' : 'not-allowed',
+                          background: checked ? '#fdf8f8' : '#fff',
+                          opacity: hasEmail ? 1 : 0.6,
+                          margin: 0,
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={!hasEmail}
+                          onChange={() => toggleId(a.id)}
+                          style={{ width: 16, height: 16, accentColor: 'var(--maroon)', flexShrink: 0 }}
+                        />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--navy)' }}>{a.applicant_name}</div>
+                          <div className="muted" style={{ fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {a.applicant_email || 'No email on file'}
+                          </div>
+                        </div>
+                        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                          <span className={`badge ${statusBadgeClass(a.overall_status)}`} style={{ fontSize: 10, textTransform: 'uppercase' }}>
+                            {statusLabel(a.overall_status)}
+                          </span>
+                          <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
+                            {a.tracking_code} &bull; {stageLabel(a.current_stage)}
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={busy || selectedIds.length === 0}
+              style={{
+                width: '100%',
+                justifyContent: 'center',
+                padding: '12px 16px',
+                fontWeight: 800,
+                letterSpacing: '.03em',
+                textTransform: 'uppercase',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13" />
+                <polygon points="22 2 15 22 11 13 2 9 22 2" />
+              </svg>
+              <span>
+                {busy
+                  ? 'Sending Messages...'
+                  : `Send Email Message to ${selectedIds.length} Recipient${selectedIds.length === 1 ? '' : 's'}`}
+              </span>
+            </button>
+          </form>
+        </div>
+
+        {/* Right: Sent History */}
+        <div className="card" style={{ padding: 20 }}>
+          <div style={{ marginBottom: 14, paddingBottom: 10, borderBottom: '1px solid var(--border)' }}>
+            <h2 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: 'var(--maroon)', textTransform: 'uppercase', letterSpacing: '.02em' }}>
+              Sent Messages &amp; Log
+            </h2>
+            <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>
+              Recent manual dispatches and automatic reminders.
+            </div>
+          </div>
+
+          {history.length === 0 ? (
+            <div className="empty-state" style={{ padding: '28px 12px' }}>No messages or reminders sent yet.</div>
+          ) : (
+            <div className="log-list" style={{ maxHeight: 620, overflowY: 'auto' }}>
+              {history.map((item) => (
+                <div key={item.id} className="log-item">
+                  <div className="log-head">
+                    <strong>{item.action}</strong>
+                    {item.tracking_code && (
+                      <Link to={`/applications/${item.application_id}`} className="badge badge-gray" style={{ textDecoration: 'none' }}>
+                        {item.tracking_code}
+                      </Link>
+                    )}
+                  </div>
+                  {item.applicant_name && (
+                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--navy)', marginTop: 2 }}>
+                      {item.applicant_name}
+                    </div>
+                  )}
+                  <div className="muted" style={{ fontSize: 11 }}>
+                    by {item.actor_name} &bull; {formatDateTime(item.created_at)}
+                  </div>
+                  {item.remarks && <div className="log-remarks">{item.remarks}</div>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

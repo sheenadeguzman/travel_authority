@@ -1,0 +1,333 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { apiFetch } from '../api.js';
+import { ApplicationFlowchart } from '../components/Flowchart.jsx';
+import {
+  formatBytes,
+  formatDate,
+  formatDateTime,
+  groupRequirements,
+  statusBadgeClass,
+  statusLabel,
+} from '../constants.js';
+
+export default function ApplicantPortal() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlCode = (searchParams.get('code') || '').toUpperCase();
+  const [codeInput, setCodeInput] = useState(urlCode);
+  const [emailInput, setEmailInput] = useState('');
+  const [verifiedEmail, setVerifiedEmail] = useState('');
+  const [data, setData] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [reqKey, setReqKey] = useState('');
+  const [activeTab, setActiveTab] = useState('overview');
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const fetchPortal = useCallback(async (code, email) => {
+    if (!code || !email) return;
+    setMsg(null);
+    try {
+      const res = await apiFetch(
+        `/api/portal/${encodeURIComponent(code)}?email=${encodeURIComponent(email)}`
+      );
+      setData(res);
+      setVerifiedEmail(email);
+      if (res.requirements?.length > 0) {
+        setReqKey((prev) => prev || res.requirements[0].item_key);
+      }
+    } catch (err) {
+      setData(null);
+      setVerifiedEmail('');
+      setMsg({ type: 'error', text: err.message });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (urlCode) setCodeInput(urlCode);
+  }, [urlCode]);
+
+  async function handleUpload(e) {
+    e.preventDefault();
+    if (!file || !data || !verifiedEmail) return;
+    const fd = new FormData();
+    fd.append('requirement_key', reqKey || 'other');
+    fd.append('email', verifiedEmail);
+    fd.append('document', file);
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await apiFetch(`/api/portal/${encodeURIComponent(data.application.tracking_code)}/upload`, {
+        method: 'POST',
+        body: fd,
+      });
+      setMsg({ type: 'success', text: res.message });
+      setFile(null);
+      e.target.reset();
+      await fetchPortal(data.application.tracking_code, verifiedEmail);
+    } catch (err) {
+      setMsg({ type: 'error', text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const app = data?.application;
+  const canUploadRequirements = Boolean(
+    app && (app.csdb_status === 'approved' || ['ielo', 'parallel_review', 'bot', 'purchasing', 'completed'].includes(app.current_stage))
+  );
+  const groups = groupRequirements(data?.requirements || []);
+  const docsByKey = {};
+  const letterUpdates = [];
+  for (const d of data?.documents || []) {
+    if (d.requirement_key === 'letter_update') {
+      letterUpdates.push(d);
+    } else {
+      if (!docsByKey[d.requirement_key]) docsByKey[d.requirement_key] = [];
+      docsByKey[d.requirement_key].push(d);
+    }
+  }
+
+  return (
+    <div className="portal-shell">
+      <div className="portal-header">
+        <div>
+          <h1>Foreign Travel Applicant Portal</h1>
+          <p>Track your application status &amp; upload your travel requirements</p>
+        </div>
+        <Link to="/login" className="btn btn-outline btn-sm" style={{ background: 'rgba(255,255,255,.12)', color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>
+          Admin / Staff Login →
+        </Link>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h2>Verify Your Application</h2>
+            <div className="card-subtitle">Enter both your Tracking Code and registered email address to view status and upload requirements.</div>
+          </div>
+        </div>
+        <form
+          className="filter-bar"
+          style={{ marginBottom: 0 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const c = codeInput.trim().toUpperCase();
+            const em = emailInput.trim().toLowerCase();
+            if (c && em) {
+              setSearchParams({ code: c });
+              fetchPortal(c, em);
+            }
+          }}
+        >
+          <input
+            type="text"
+            value={codeInput}
+            onChange={(e) => setCodeInput(e.target.value)}
+            placeholder="Tracking Code (e.g., FTA-2026-0002)"
+            required
+          />
+          <input
+            type="email"
+            value={emailInput}
+            onChange={(e) => setEmailInput(e.target.value)}
+            placeholder="Registered Email Address"
+            required
+            style={{ flex: '1 1 220px', minWidth: 0 }}
+          />
+          <button type="submit" className="btn btn-primary btn-sm">Verify &amp; Check Status</button>
+        </form>
+      </div>
+
+      {msg && <div className={`alert alert-${msg.type}`}>{msg.text}</div>}
+
+      {app && (
+        <>
+          <div className="card" style={{ paddingBottom: 12 }}>
+            <div className="card-header">
+              <div>
+                <h2>{app.tracking_code} — {app.applicant_name}</h2>
+                <div className="card-subtitle">{app.destination} &bull; {formatDate(app.start_date)} – {formatDate(app.end_date)}</div>
+              </div>
+              <span className={`badge ${statusBadgeClass(app.overall_status)}`}>{statusLabel(app.overall_status)}</span>
+            </div>
+
+            <div className="portal-tabs" role="tablist">
+              <button
+                type="button"
+                className={`portal-tab ${activeTab === 'overview' ? 'active' : ''}`}
+                onClick={() => setActiveTab('overview')}
+              >
+                Progress Tracker
+              </button>
+              {canUploadRequirements && groups.map((g) => {
+                const uploadedInGroup = g.items.filter((i) => (docsByKey[i.key] || []).length > 0).length;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    className={`portal-tab ${activeTab === g.id ? 'active' : ''}`}
+                    onClick={() => setActiveTab(g.id)}
+                  >
+                    {g.id === 'ias_submission' ? 'IAS Submission' : 'Assessment Reqs'} ({uploadedInGroup}/{g.items.length})
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeTab === 'overview' && (
+              <>
+                {(app.overall_status === 'for_revision' || app.overall_status === 'disapproved' || (data.documents || []).some((d) => d.doc_status === 'needs_revision')) && (
+                  <div
+                    className={`alert ${app.overall_status === 'disapproved' ? 'alert-error' : 'alert-warning'}`}
+                    style={{ marginBottom: 12 }}
+                  >
+                    <strong>
+                      {app.overall_status === 'disapproved'
+                        ? 'Application Disapproved'
+                        : 'Action Required — Revision Requested'}
+                    </strong>
+                    <div style={{ fontSize: 12.5, marginTop: 4 }}>
+                      {app.overall_status === 'disapproved'
+                        ? 'Please contact the BSC IELO office for details regarding your travel request.'
+                        : 'One or more documents or letters need revision. Please check the highlighted notes below and re-upload updated files.'}
+                    </div>
+                  </div>
+                )}
+                <ApplicationFlowchart app={app} />
+                {!canUploadRequirements && (
+                  <div className="alert alert-info" style={{ marginTop: 12, marginBottom: 4 }}>
+                    Requirements upload will be available once <strong>CSDB approves</strong> your application and it moves to <strong>IELO (Step 4)</strong>.
+                  </div>
+                )}
+                {letterUpdates.length > 0 && (
+                  <div style={{ marginTop: 16, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+                    <h3 style={{ margin: '0 0 8px', fontSize: 13.5, color: 'var(--navy)' }}>Letter &amp; Decision Updates from Office</h3>
+                    {letterUpdates.map((doc) => (
+                      <div key={doc.id} className="req-file-row">
+                        <div>
+                          <strong>{doc.original_filename}</strong>
+                          <span className="muted"> ({formatBytes(doc.file_size)} &bull; by {String(doc.uploaded_by_type || '').toUpperCase()} &bull; {formatDateTime(doc.uploaded_at)})</span>
+                          {doc.review_note && (
+                            <div style={{ fontSize: 12, color: 'var(--text)', marginTop: 2 }}>
+                              <strong>Note:</strong> {doc.review_note}
+                            </div>
+                          )}
+                        </div>
+                        <span className={`badge ${doc.doc_status === 'verified' ? 'badge-green' : doc.doc_status === 'needs_revision' ? 'badge-orange' : 'badge-gray'}`}>
+                          {doc.doc_status === 'verified' ? 'Approved Letter' : doc.doc_status === 'needs_revision' ? 'Needs Revision' : 'Update'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {canUploadRequirements && activeTab !== 'overview' && (
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <h2>Upload Travel Requirements</h2>
+                <div className="card-subtitle">Accepted formats: PDF, PNG, JPG, JPEG, WEBP, GIF (max 10 MB per file).</div>
+              </div>
+            </div>
+
+            <form onSubmit={handleUpload} style={{ marginBottom: 18, padding: 14, background: 'var(--surface-alt)', border: '1px solid var(--border)', borderRadius: 10 }}>
+              <div className="form-grid">
+                <div className="form-group" style={{ marginBottom: 8 }}>
+                  <label>Requirement Type *</label>
+                  <select value={reqKey} onChange={(e) => setReqKey(e.target.value)}>
+                    {groups.map((group) => (
+                      <optgroup key={group.id} label={group.title}>
+                        {group.items.map((r) => (
+                          <option key={r.key} value={r.key}>{r.indent ? '↳ ' : ''}{r.code} {r.label}</option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-group" style={{ marginBottom: 8 }}>
+                  <label>Select File *</label>
+                  <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif" onChange={(e) => setFile(e.target.files?.[0] || null)} required />
+                </div>
+              </div>
+              <button type="submit" disabled={busy} className="btn btn-primary btn-sm">
+                {busy ? 'Uploading...' : 'Upload Requirement'}
+              </button>
+            </form>
+
+            {groups.filter((g) => g.id === activeTab).map((group) => (
+              <div key={group.id} style={{ marginBottom: 20 }}>
+                <div style={{ marginBottom: 10, paddingBottom: 6, borderBottom: '2px solid var(--border)' }}>
+                  <h3 style={{ margin: 0, fontSize: 14, color: 'var(--navy)' }}>{group.title}</h3>
+                  <div className="muted" style={{ fontSize: 12 }}>{group.subtitle}</div>
+                </div>
+                {group.items.map((r) => {
+                  const uploaded = docsByKey[r.key] || [];
+                  const isVerified = uploaded.some((d) => d.doc_status === 'verified');
+                  const needsRev = uploaded.some((d) => d.doc_status === 'needs_revision');
+                  return (
+                    <div
+                      key={r.key}
+                      className="req-item"
+                      style={{
+                        ...(r.indent ? { marginLeft: 28, borderLeft: '3px solid var(--maroon-border)' } : {}),
+                        ...(isVerified ? { borderColor: '#6ee7b7', background: '#f0fdf4' } : {}),
+                        ...(needsRev ? { borderColor: '#fb923c', background: '#fff7ed' } : {}),
+                      }}
+                    >
+                      <div className="req-item-head">
+                        <div>
+                          <strong>{r.code} {r.label}</strong>{' '}
+                          <span className={`badge ${r.required ? 'badge-amber' : 'badge-gray'}`}>{r.required ? 'Required' : 'Optional'}</span>
+                          <div className="muted" style={{ fontSize: 12 }}>
+                            {r.desc}{' '}
+                            {r.link && <a href={r.link} target="_blank" rel="noreferrer">{r.link} ↗</a>}
+                          </div>
+                        </div>
+                        <span className={`badge ${isVerified ? 'badge-green' : needsRev ? 'badge-orange' : uploaded.length > 0 ? 'badge-blue' : 'badge-gray'}`}>
+                          {isVerified
+                            ? '✓ Verified'
+                            : needsRev
+                              ? 'Needs Revision'
+                              : uploaded.length > 0
+                                ? `Uploaded (${uploaded.length})`
+                                : 'Pending'}
+                        </span>
+                      </div>
+                      {uploaded.map((doc) => {
+                        const docVerified = doc.doc_status === 'verified';
+                        const docNeedsRev = doc.doc_status === 'needs_revision';
+                        return (
+                        <div key={doc.id} className="req-file-row">
+                          <div>
+                            <strong>{doc.original_filename}</strong>
+                            <span className="muted"> ({formatBytes(doc.file_size)} &bull; {formatDateTime(doc.uploaded_at)})</span>
+                            {doc.review_note && (
+                              <div style={{ fontSize: 12, color: docVerified ? '#047857' : docNeedsRev ? '#c2410c' : 'var(--text)', marginTop: 2 }}>
+                                <strong>Reviewer Note:</strong> {doc.review_note}
+                              </div>
+                            )}
+                          </div>
+                          {(uploaded.length > 1 || !docVerified) && (
+                            <span className={`badge ${statusBadgeClass(doc.doc_status)}`}>
+                              {docVerified ? '✓ Verified' : statusLabel(doc.doc_status)}
+                            </span>
+                          )}
+                        </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

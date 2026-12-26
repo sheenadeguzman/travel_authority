@@ -1,0 +1,210 @@
+const TOKEN_KEY = 'ta_auth_token';
+const ACTIVITY_KEY = 'ta_last_activity';
+const SYNC_QUEUE_KEY = 'ta_sync_queue';
+export const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+
+export function getToken() {
+  return sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token) {
+  sessionStorage.setItem(TOKEN_KEY, token);
+  touchActivity();
+}
+
+export function clearToken() {
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(ACTIVITY_KEY);
+  // Also clear any legacy localStorage token from earlier versions
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(ACTIVITY_KEY);
+}
+
+export function touchActivity() {
+  sessionStorage.setItem(ACTIVITY_KEY, String(Date.now()));
+}
+
+export function isSessionIdle() {
+  const last = Number(sessionStorage.getItem(ACTIVITY_KEY) || 0);
+  if (!last) return true;
+  return Date.now() - last >= IDLE_TIMEOUT_MS;
+}
+
+// Offline Sync Queue helpers
+function readQueue() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeQueue(items) {
+  localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(items));
+  window.dispatchEvent(new CustomEvent('ta-sync-changed', { detail: { pending: items.length } }));
+}
+
+export function getSyncQueueCount() {
+  return readQueue().length;
+}
+
+function queueOfflineRequest(url, method, body) {
+  const queue = readQueue();
+  queue.push({
+    id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    url,
+    method,
+    body,
+    queuedAt: new Date().toISOString(),
+  });
+  writeQueue(queue);
+}
+
+let isFlushing = false;
+
+export async function flushSyncQueue() {
+  if (isFlushing || !navigator.onLine) return { synced: 0, remaining: readQueue().length };
+  const initial = readQueue();
+  if (initial.length === 0) return { synced: 0, remaining: 0 };
+
+  isFlushing = true;
+  window.dispatchEvent(new CustomEvent('ta-sync-changed', { detail: { syncing: true, pending: initial.length } }));
+
+  const token = getToken();
+  const remaining = [];
+  let synced = 0;
+
+  for (const item of initial) {
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const res = await fetch(item.url, {
+        method: item.method,
+        headers,
+        body: item.body ? JSON.stringify(item.body) : undefined,
+      });
+
+      if (res.ok || (res.status >= 400 && res.status < 500)) {
+        // Done or rejected by server validation — remove from queue
+        if (res.ok) synced += 1;
+      } else {
+        remaining.push(item);
+      }
+    } catch {
+      remaining.push(item);
+    }
+  }
+
+  writeQueue(remaining);
+  isFlushing = false;
+  window.dispatchEvent(
+    new CustomEvent('ta-sync-changed', { detail: { syncing: false, synced, pending: remaining.length } })
+  );
+  return { synced, remaining: remaining.length };
+}
+
+export async function checkServerHealth() {
+  if (!navigator.onLine) return false;
+  try {
+    const res = await fetch('/api/health', { cache: 'no-store' });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function apiFetch(url, options = {}) {
+  const token = getToken();
+  const method = (options.method || 'GET').toUpperCase();
+  const headers = { ...(options.headers || {}) };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const isFormData = options.body instanceof FormData;
+  const isQueueable =
+    !isFormData &&
+    ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method) &&
+    !url.startsWith('/api/auth/');
+
+  if (!isFormData && options.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  // If browser is offline and action is queueable JSON, save for auto-sync
+  if (!navigator.onLine && isQueueable) {
+    queueOfflineRequest(url, method, options.body);
+    return {
+      offlineQueued: true,
+      message: 'Offline: change saved locally and will auto-sync when connected.',
+    };
+  }
+
+  try {
+    const res = await fetch(url, {
+      ...options,
+      headers,
+      body:
+        !isFormData && options.body && typeof options.body !== 'string'
+          ? JSON.stringify(options.body)
+          : options.body,
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 401 && !url.startsWith('/api/auth/login') && !url.startsWith('/api/auth/register')) {
+        clearToken();
+        if (window.location.pathname !== '/login' && window.location.pathname !== '/portal') {
+          window.location.replace('/login');
+        }
+      }
+      throw new Error(data.error || `Request failed (${res.status})`);
+    }
+    return data;
+  } catch (err) {
+    // Network drop during fetch — queue safely if JSON mutation
+    if (err instanceof TypeError && isQueueable) {
+      queueOfflineRequest(url, method, options.body);
+      return {
+        offlineQueued: true,
+        message: 'Connection lost: change saved locally and will auto-sync when back online.',
+      };
+    }
+    throw err;
+  }
+}
+
+export function downloadDocumentUrl(docId) {
+  const token = getToken();
+  return `/api/documents/${docId}/download?token=${encodeURIComponent(token || '')}`;
+}
+
+export function previewDocumentUrl(docId) {
+  const token = getToken();
+  return `/api/documents/${docId}/download?preview=1&token=${encodeURIComponent(token || '')}`;
+}
+
+export function downloadZipUrl(appId) {
+  const token = getToken();
+  return `/api/applications/${appId}/documents/zip?token=${encodeURIComponent(token || '')}`;
+}
+
+export function exportCsvUrl(paramsString = '') {
+  const token = getToken();
+  const sep = paramsString ? '&' : '';
+  return `/api/applications/export/csv?${paramsString}${sep}token=${encodeURIComponent(token || '')}`;
+}
+
+export function exportExcelUrl(paramsString = '') {
+  const token = getToken();
+  const sep = paramsString ? '&' : '';
+  return `/api/applications/export/excel?${paramsString}${sep}token=${encodeURIComponent(token || '')}`;
+}
+
+export function exportJsonUrl(paramsString = '') {
+  const token = getToken();
+  const sep = paramsString ? '&' : '';
+  return `/api/applications/export/json?${paramsString}${sep}token=${encodeURIComponent(token || '')}`;
+}

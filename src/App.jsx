@@ -12,6 +12,7 @@ import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
 
 const Register = lazy(() => import('./pages/Register.jsx'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword.jsx'));
 const ChangePassword = lazy(() => import('./pages/ChangePassword.jsx'));
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const Applications = lazy(() => import('./pages/Applications.jsx'));
@@ -136,6 +137,10 @@ export default function App() {
       <Route
         path="/register"
         element={user ? <Navigate to="/" replace /> : <Register onLogin={setUser} />}
+      />
+      <Route
+        path="/forgot-password"
+        element={user ? <Navigate to="/" replace /> : <ForgotPassword />}
       />
 
       <Route

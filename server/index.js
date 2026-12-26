@@ -70,6 +70,11 @@ const portalLimiter = createRateLimiter({
   max: 60,
   message: 'Too many portal requests. Please wait a moment and try again.',
 });
+const forgotLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  message: 'Too many password reset requests. Please wait a few minutes and try again.',
+});
 
 const storage = multer.memoryStorage();
 
@@ -392,6 +397,142 @@ app.patch('/api/auth/profile', requireAuth, async (req, res) => {
     res.json({ token, user: payload, message: 'Account settings saved successfully.' });
   } catch (err) {
     res.status(400).json({ error: err.code === '23505' ? 'That username is already taken.' : err.message });
+  }
+});
+
+// Forgot Password — send 6-digit OTP via email
+app.post('/api/auth/forgot-password', forgotLimiter, async (req, res) => {
+  try {
+    const identifier = String(req.body.identifier || '').trim();
+    if (!identifier) {
+      return res.status(400).json({ error: 'Please enter your username or registered email address.' });
+    }
+
+    const [rows] = await pool.query(
+      `SELECT id, full_name, username, email, is_active
+       FROM users
+       WHERE (LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?))
+       LIMIT 1`,
+      [identifier, identifier]
+    );
+    const user = rows[0];
+    const genericMsg = 'If an active account with a registered email matches, a 6-digit recovery OTP has been sent.';
+
+    if (!user || !user.is_active || !user.email) {
+      return res.json({ message: genericMsg });
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = await bcrypt.hash(otp, 10);
+
+    // Invalidate previous unused OTPs for this user
+    await pool.query(
+      `UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL`,
+      [user.id]
+    );
+
+    await pool.query(
+      `INSERT INTO password_resets (user_id, otp_hash, expires_at)
+       VALUES (?, ?, NOW() + INTERVAL '10 minutes')`,
+      [user.id, otpHash]
+    );
+
+    const subject = 'Password Reset OTP — BSC Travel Authority System';
+    const text = `Hello ${user.full_name},\n\nWe received a request to reset the password for your account (${user.username}).\n\nYour 6-digit recovery OTP is: ${otp}\n\nThis code expires in 10 minutes. If you did not request this, you can safely ignore this email.\n\n— Office of Internationalization and External Linkages, Batanes State College`;
+    const html = `
+      <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 520px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+        <div style="background: #6b0f1a; color: #ffffff; padding: 16px 20px; border-bottom: 3px solid #d4af37;">
+          <div style="font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .85;">Batanes State College &bull; IELO</div>
+          <div style="font-size: 17px; font-weight: 700; margin-top: 2px;">Password Recovery OTP</div>
+        </div>
+        <div style="padding: 20px;">
+          <p style="margin: 0 0 12px;">Hello <strong>${escapeHtml(user.full_name)}</strong>,</p>
+          <p style="margin: 0 0 16px; line-height: 1.5;">Use the 6-digit code below to reset the password for account <strong>${escapeHtml(user.username)}</strong>:</p>
+          <div style="background: #f8fafc; border: 1px dashed #6b0f1a; border-radius: 8px; padding: 16px; text-align: center; font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #6b0f1a;">
+            ${otp}
+          </div>
+          <p style="margin: 16px 0 0; font-size: 13px; color: #475569;">This code will expire in <strong>10 minutes</strong>. If you did not request a password reset, you can safely ignore this email.</p>
+        </div>
+      </div>
+    `;
+
+    const mailResult = await sendNotificationEmail({ to: user.email, subject, text, html });
+    if (!mailResult.sent) {
+      if (mailResult.reason === 'smtp_not_configured') {
+        return res.status(500).json({ error: 'Email service is not configured yet. Please contact the administrator.' });
+      }
+      return res.status(500).json({ error: `Failed to send recovery email: ${mailResult.reason}` });
+    }
+
+    // Mask email for user reassurance (e.g. ju***@gmail.com)
+    const [localPart, domainPart] = String(user.email).split('@');
+    const maskedEmail = domainPart
+      ? `${localPart.slice(0, 2)}${'*'.repeat(Math.max(2, localPart.length - 2))}@${domainPart}`
+      : 'your registered email';
+
+    res.json({
+      message: `A 6-digit recovery OTP has been sent to ${maskedEmail}. It expires in 10 minutes.`,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Reset Password — verify 6-digit OTP and set new password
+app.post('/api/auth/reset-password', forgotLimiter, async (req, res) => {
+  try {
+    const identifier = String(req.body.identifier || '').trim();
+    const otp = String(req.body.otp || '').replace(/\D/g, '').slice(0, 6);
+    const newPassword = String(req.body.new_password || '');
+
+    if (!identifier || otp.length !== 6) {
+      return res.status(400).json({ error: 'Please enter your username/email and the 6-digit OTP code.' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+    }
+
+    const [users] = await pool.query(
+      `SELECT id, full_name, username, role, office, is_active
+       FROM users
+       WHERE (LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?))
+       LIMIT 1`,
+      [identifier, identifier]
+    );
+    const user = users[0];
+    if (!user || !user.is_active) {
+      return res.status(400).json({ error: 'Invalid or expired OTP code.' });
+    }
+
+    const [resets] = await pool.query(
+      `SELECT id, otp_hash, expires_at
+       FROM password_resets
+       WHERE user_id = ? AND used_at IS NULL AND expires_at > NOW()
+       ORDER BY created_at DESC, id DESC
+       LIMIT 1`,
+      [user.id]
+    );
+    const resetRow = resets[0];
+    if (!resetRow) {
+      return res.status(400).json({ error: 'OTP code is invalid or has expired. Please request a new code.' });
+    }
+
+    const ok = await bcrypt.compare(otp, resetRow.otp_hash);
+    if (!ok) {
+      return res.status(400).json({ error: 'Incorrect OTP code. Please double-check your email and try again.' });
+    }
+
+    const newHash = await bcrypt.hash(newPassword, 10);
+    await pool.query(
+      'UPDATE users SET password_hash = ?, must_change_password = FALSE WHERE id = ?',
+      [newHash, user.id]
+    );
+    await pool.query('UPDATE password_resets SET used_at = NOW() WHERE id = ?', [resetRow.id]);
+
+    await addLog(null, user, 'auth', 'Password Reset', `Password reset via email OTP (${user.username}).`);
+    res.json({ message: 'Password reset successful! You can now sign in with your new password.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 

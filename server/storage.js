@@ -75,6 +75,24 @@ export async function buildUniqueObjectPath(folderPath, baseName, ext) {
   return cleanDir ? `${cleanDir}/${finalName}` : finalName;
 }
 
+export async function createSignedUploadUrl(objectPath) {
+  if (!isSupabaseStorageConfigured) {
+    return null;
+  }
+  const cleanPath = String(objectPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  const { data, error } = await supabaseStorage
+    .from(STORAGE_BUCKET)
+    .createSignedUploadUrl(cleanPath);
+  if (error || !data?.signedUrl) {
+    throw new Error(`Failed to create signed upload URL: ${error?.message || 'unknown error'}`);
+  }
+  return {
+    signedUrl: data.signedUrl,
+    token: data.token,
+    path: cleanPath,
+  };
+}
+
 export async function uploadDocumentBuffer({ objectPath, buffer, contentType }) {
   const cleanPath = String(objectPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
   if (isSupabaseStorageConfigured) {

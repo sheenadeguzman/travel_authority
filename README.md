@@ -1,57 +1,52 @@
-# Foreign Travel Authority Process Flow Dashboard (React `.jsx` + Node/Express + XAMPP MySQL)
+# Foreign Travel Authority Process Flow Dashboard
 
-React (`.jsx`) frontend + lightweight Node.js/Express backend API connected directly to **XAMPP MySQL**.
+React (`.jsx`) + Node.js/Express API powered by **Supabase PostgreSQL**, **Supabase Storage**, and deployed on **Vercel**.
 
-> **Why is there a `server/` folder?**
-> React (`.jsx`) runs inside the browser, so it cannot connect directly to MySQL for security reasons. The small Express server in `server/index.js` bridges your `.jsx` dashboard to your XAMPP MySQL database (`travel_authority`).
+## Features
+- Role-based workflow: **Admin**, **Staff (IELO)**, **CSDB**, **Academic Council**, **IAS**, and **BOT**
+- Public **Applicant Portal** (`/portal`) secured by Tracking Code + registered email
+- **Direct-to-Supabase file uploads** (signed upload URLs, up to **10 MB**, bypassing Vercel's 4.5 MB serverless body limit)
+- Individual document review (**Verify** / **Needs Revision** / **Delete**) & organized **ZIP export**
+- Activity logs, CSV/Excel/JSON exports, and configurable requirements checklist
+- Rate-limited login & portal lookup endpoints
 
-## Step-by-Step: Connect to XAMPP MySQL & Run
+## 1. Setup Supabase
+1. Create a new project in [Supabase Dashboard](https://supabase.com/dashboard) (recommended region: **Southeast Asia (Singapore)**).
+2. Open **SQL Editor** and run [`database.supabase.sql`](./database.supabase.sql).
+   - Creates the 5 tables with **Row Level Security (RLS)** enabled and the private `travel-documents` Storage bucket.
 
-### 1. Start XAMPP
-Open **XAMPP Control Panel** and click **Start** on:
-- **Apache** *(needed for phpMyAdmin)*
-- **MySQL** *(your database)*
+## 2. Configure Environment Variables
+Copy `.env.example` to `.env` and fill in your credentials:
 
-### 2. Import the Database in phpMyAdmin
-1. Open `http://localhost/phpmyadmin` in your browser.
-2. Click the **Import** tab at the top.
-3. Click **Choose File** and select `database.sql` from this folder (`c:\xampp\htdocs\travel authority\database.sql`).
-4. Click **Import** (or **Go**). You will see the new database `travel_authority` with 4 tables: `users`, `applications`, `application_documents`, and `application_logs`.
-
-### 3. Check `.env` Database Settings
-Open `.env` in this folder. Default XAMPP settings are already configured:
 ```env
-DB_HOST=localhost
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=
-DB_NAME=travel_authority
-PORT=5000
-```
-*(Only edit `DB_PASSWORD` or `DB_PORT` if you changed them in XAMPP.)*
+DATABASE_URL=postgresql://postgres.<PROJECT_REF>:<PASSWORD>@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres
+SUPABASE_URL=https://<PROJECT_REF>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-or-secret-key
+SUPABASE_STORAGE_BUCKET=travel-documents
 
-### 4. Install Packages (First Time Only)
-Open a terminal inside `c:\xampp\htdocs\travel authority` and run:
+PORT=5000
+NODE_ENV=development
+JWT_SECRET=replace-with-a-long-random-secret
+APP_URL=http://localhost:5173
+```
+
+## 3. Run Locally
 ```bash
 npm install
-```
-
-### 5. Run the System
-In the same terminal, run:
-```bash
 npm run dev
 ```
-This starts **both**:
-- **Backend API (XAMPP MySQL):** `http://localhost:5000` (health check: `http://localhost:5000/api/health`)
-- **React `.jsx` Dashboard:** `http://localhost:5173`
+- **Frontend:** `http://localhost:5173`
+- **API Server:** `http://localhost:5000` (health check: `/api/health`)
 
-Open **`http://localhost:5173`** in your browser!
-
-## Default Login Accounts
-Created automatically on first server start when `users` is empty:
+Default accounts are auto-seeded on first start when the database is empty:
 - **Admin:** `admin` / `admin123`
 - **Staff:** `staff` / `staff123`
+- **Reviewers:** `csdb` / `csdb123`, `acadcouncil` / `acad123`, `ias` / `ias123`, `bot` / `bot123`
 
-## Applicant Portal (No Login Needed)
-- Open **`http://localhost:5173/portal`**
-- Try sample tracking code: **`FTA-2026-0002`** (currently at **IELO**, requesting uploaded requirements).
+> **Production reminder:** Change all default passwords and remove sample applications before launching to real users.
+
+## 4. Deploy to Vercel
+1. Push your repository to GitHub (`.env` is ignored via `.gitignore`).
+2. Import the repo in [Vercel](https://vercel.com/new) — `vercel.json` and `api/index.js` are already configured (`regions: ["sin1"]`).
+3. Add your environment variables in Vercel (`NODE_ENV=production`, `APP_URL=https://<your-app>.vercel.app`, and `Secret` type for keys/passwords).
+4. Deploy.

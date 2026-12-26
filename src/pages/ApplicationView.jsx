@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { apiFetch, downloadDocumentUrl, downloadZipUrl, previewDocumentUrl } from '../api.js';
+import { apiFetch, downloadDocumentUrl, downloadZipUrl, previewDocumentUrl, uploadDocumentSmart } from '../api.js';
 import { ApplicationFlowchart } from '../components/Flowchart.jsx';
 import {
   STAGE_MAP,
@@ -40,15 +40,20 @@ export default function ApplicationView({ user }) {
   async function handleOfficeUpload(officeKey, officeLabel, remarksText) {
     const file = officeFile[officeKey];
     if (!file) return;
-    const fd = new FormData();
-    fd.append('requirement_key', 'letter_update');
-    fd.append('doc_status', 'verified');
-    fd.append('review_note', `[${officeLabel}]${remarksText?.trim() ? ' ' + remarksText.trim() : ' Attachment uploaded'}`);
-    fd.append('document', file);
     setBusy(true);
     setFlash(null);
     try {
-      await apiFetch(`/api/applications/${id}/documents`, { method: 'POST', body: fd });
+      await uploadDocumentSmart({
+        urlInit: `/api/applications/${id}/documents/upload-url`,
+        urlConfirm: `/api/applications/${id}/documents/confirm`,
+        urlFallback: `/api/applications/${id}/documents`,
+        file,
+        meta: {
+          requirement_key: 'letter_update',
+          doc_status: 'verified',
+          review_note: `[${officeLabel}]${remarksText?.trim() ? ' ' + remarksText.trim() : ' Attachment uploaded'}`,
+        },
+      });
       setOfficeFile((prev) => ({ ...prev, [officeKey]: null }));
       setFlash({ type: 'success', text: `${officeLabel} attachment uploaded.` });
       await load();
@@ -227,13 +232,18 @@ export default function ApplicationView({ user }) {
   async function handleUpload(e) {
     e.preventDefault();
     if (!uploadFile) return;
-    const fd = new FormData();
-    fd.append('requirement_key', uploadKey || 'other');
-    fd.append('document', uploadFile);
     setBusy(true);
     setFlash(null);
     try {
-      const res = await apiFetch(`/api/applications/${id}/documents`, { method: 'POST', body: fd });
+      const res = await uploadDocumentSmart({
+        urlInit: `/api/applications/${id}/documents/upload-url`,
+        urlConfirm: `/api/applications/${id}/documents/confirm`,
+        urlFallback: `/api/applications/${id}/documents`,
+        file: uploadFile,
+        meta: {
+          requirement_key: uploadKey || 'other',
+        },
+      });
       setFlash({ type: 'success', text: res.message });
       setUploadFile(null);
       e.target.reset();
@@ -248,15 +258,20 @@ export default function ApplicationView({ user }) {
   async function handleLetterUpload(e) {
     e.preventDefault();
     if (!letterFile) return;
-    const fd = new FormData();
-    fd.append('requirement_key', 'letter_update');
-    fd.append('doc_status', letterStatus);
-    fd.append('review_note', letterNote);
-    fd.append('document', letterFile);
     setBusy(true);
     setFlash(null);
     try {
-      const res = await apiFetch(`/api/applications/${id}/documents`, { method: 'POST', body: fd });
+      const res = await uploadDocumentSmart({
+        urlInit: `/api/applications/${id}/documents/upload-url`,
+        urlConfirm: `/api/applications/${id}/documents/confirm`,
+        urlFallback: `/api/applications/${id}/documents`,
+        file: letterFile,
+        meta: {
+          requirement_key: 'letter_update',
+          doc_status: letterStatus,
+          review_note: letterNote,
+        },
+      });
       setFlash({ type: 'success', text: res.message });
       setLetterFile(null);
       setLetterNote('');
@@ -267,6 +282,29 @@ export default function ApplicationView({ user }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function handleDeleteDocument(doc) {
+    setConfirmModal({
+      title: 'Delete Uploaded Document',
+      message: `Remove "${doc.original_filename}" permanently? This action cannot be undone.`,
+      tone: 'danger',
+      confirmLabel: 'Delete File',
+      onConfirm: async () => {
+        setConfirmModal(null);
+        setBusy(true);
+        setFlash(null);
+        try {
+          const res = await apiFetch(`/api/applications/${id}/documents/${doc.id}`, { method: 'DELETE' });
+          setFlash({ type: 'success', text: res.message || 'Document deleted.' });
+          await load();
+        } catch (err) {
+          setFlash({ type: 'error', text: err.message });
+        } finally {
+          setBusy(false);
+        }
+      },
+    });
   }
 
   function openReviewModal(doc, docStatus) {
@@ -860,6 +898,9 @@ export default function ApplicationView({ user }) {
                 </div>
                 <div className="action-row no-print">
                   <a href={downloadDocumentUrl(doc.id)} className="btn btn-outline btn-sm">Download</a>
+                  {['admin', 'staff'].includes(user?.role) && (
+                    <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDeleteDocument(doc)}>Delete</button>
+                  )}
                 </div>
               </div>
             ))}
@@ -981,6 +1022,9 @@ export default function ApplicationView({ user }) {
                           <button type="button" className="btn btn-success btn-sm" onClick={() => openReviewModal(doc, 'verified')}>Verify</button>
                         )}
                         <button type="button" className="btn btn-warning btn-sm" onClick={() => openReviewModal(doc, 'needs_revision')}>Needs Revision</button>
+                        {['admin', 'staff'].includes(user?.role) && (
+                          <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDeleteDocument(doc)}>Delete</button>
+                        )}
                       </div>
                     </div>
                     );

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import {
   apiFetch,
@@ -10,18 +10,25 @@ import {
 } from './api.js';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
-import Register from './pages/Register.jsx';
-import ChangePassword from './pages/ChangePassword.jsx';
-import Dashboard from './pages/Dashboard.jsx';
-import Applications from './pages/Applications.jsx';
-import NewApplication from './pages/NewApplication.jsx';
-import ApplicationView from './pages/ApplicationView.jsx';
-import ApplicantPortal from './pages/ApplicantPortal.jsx';
-import Users from './pages/Users.jsx';
-import Messages from './pages/Messages.jsx';
-import Requirements from './pages/Requirements.jsx';
-import Settings from './pages/Settings.jsx';
-import Logs from './pages/Logs.jsx';
+
+const Register = lazy(() => import('./pages/Register.jsx'));
+const ChangePassword = lazy(() => import('./pages/ChangePassword.jsx'));
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const Applications = lazy(() => import('./pages/Applications.jsx'));
+const NewApplication = lazy(() => import('./pages/NewApplication.jsx'));
+const ApplicationView = lazy(() => import('./pages/ApplicationView.jsx'));
+const ApplicantPortal = lazy(() => import('./pages/ApplicantPortal.jsx'));
+const Users = lazy(() => import('./pages/Users.jsx'));
+const Messages = lazy(() => import('./pages/Messages.jsx'));
+const Requirements = lazy(() => import('./pages/Requirements.jsx'));
+const Settings = lazy(() => import('./pages/Settings.jsx'));
+const Logs = lazy(() => import('./pages/Logs.jsx'));
+
+const PageFallback = (
+  <div style={{ minHeight: '60vh', display: 'grid', placeItems: 'center', color: '#64748b' }}>
+    Loading...
+  </div>
+);
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -105,18 +112,21 @@ export default function App() {
 
   if (user?.must_change_password) {
     return (
-      <ChangePassword
-        user={user}
-        onChanged={(updatedUser) => {
-          setUser(updatedUser);
-          navigate('/', { replace: true });
-        }}
-        onLogout={() => handleLogout()}
-      />
+      <Suspense fallback={PageFallback}>
+        <ChangePassword
+          user={user}
+          onChanged={(updatedUser) => {
+            setUser(updatedUser);
+            navigate('/', { replace: true });
+          }}
+          onLogout={() => handleLogout()}
+        />
+      </Suspense>
     );
   }
 
   return (
+    <Suspense fallback={PageFallback}>
     <Routes>
       <Route path="/portal" element={<ApplicantPortal />} />
       <Route
@@ -168,5 +178,6 @@ export default function App() {
 
       <Route path="*" element={<Navigate to={user ? '/' : '/login'} replace />} />
     </Routes>
+    </Suspense>
   );
 }

@@ -14,6 +14,7 @@ import { pool, ensureSeedData } from './db.js';
 import { sendNotificationEmail, portalUrlFor } from './mailer.js';
 import {
   buildUniqueObjectPath,
+  createSignedUploadUrl,
   uploadDocumentBuffer,
   downloadDocumentBuffer,
   removeDocuments,
@@ -31,10 +32,44 @@ const isProduction = process.env.NODE_ENV === 'production';
 // In development, mix in a random boot key so restarting `npm run dev` returns to /login.
 // In production, use JWT_SECRET directly so server restarts don't log everyone out.
 const BOOT_ID = crypto.randomBytes(16).toString('hex');
+if (isProduction && !process.env.JWT_SECRET) {
+  throw new Error('JWT_SECRET environment variable must be set in production.');
+}
 const JWT_SECRET = isProduction
-  ? (process.env.JWT_SECRET || 'change-this-jwt-secret-in-production')
+  ? process.env.JWT_SECRET
   : `${process.env.JWT_SECRET || 'dev-travel-authority-secret'}:${BOOT_ID}`;
 const ALLOWED_EXT = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.gif']);
+const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB (supported directly via Supabase signed upload URLs)
+
+// Lightweight in-memory rate limiter (no external dependency)
+const rateBuckets = new Map();
+function createRateLimiter({ windowMs, max, message }) {
+  return (req, res, next) => {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+    const key = `${req.path}:${ip}`;
+    const now = Date.now();
+    const entry = rateBuckets.get(key);
+    if (!entry || now >= entry.resetAt) {
+      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    if (entry.count >= max) {
+      return res.status(429).json({ error: message || 'Too many requests. Please try again later.' });
+    }
+    entry.count += 1;
+    return next();
+  };
+}
+const loginLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  message: 'Too many login attempts. Please wait a few minutes and try again.',
+});
+const portalLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 60,
+  message: 'Too many portal requests. Please wait a moment and try again.',
+});
 
 const storage = multer.memoryStorage();
 
@@ -55,7 +90,12 @@ function sanitizeFileName(name) {
     .slice(0, 90) || 'document';
 }
 
-async function storeUploadedFile(appRow, reqKey, file) {
+async function prepareUploadObjectPath(appRow, reqKey, originalFilename) {
+  const ext = path.extname(String(originalFilename || '')).toLowerCase();
+  if (!ALLOWED_EXT.has(ext)) {
+    throw new Error('Invalid file type. Allowed: PDF, PNG, JPG, JPEG, WEBP, GIF.');
+  }
+
   const appFolderName = sanitizeFolderName(`${appRow.tracking_code} - ${appRow.applicant_name}`);
   let groupFolder = '01 - Assessment Requirements';
   let reqInfo = null;
@@ -74,13 +114,16 @@ async function storeUploadedFile(appRow, reqKey, file) {
     }
   }
 
-  const ext = path.extname(file.originalname).toLowerCase();
   const baseName = reqInfo
     ? sanitizeFileName(`${reqInfo.code || ''}_${reqInfo.label}`)
-    : sanitizeFileName(path.basename(file.originalname, ext));
+    : sanitizeFileName(path.basename(originalFilename, ext));
 
   const folderPath = `${appFolderName}/${groupFolder}`;
-  const objectPath = await buildUniqueObjectPath(folderPath, baseName, ext);
+  return buildUniqueObjectPath(folderPath, baseName, ext);
+}
+
+async function storeUploadedFile(appRow, reqKey, file) {
+  const objectPath = await prepareUploadObjectPath(appRow, reqKey, file.originalname);
   await uploadDocumentBuffer({
     objectPath,
     buffer: file.buffer,
@@ -257,7 +300,7 @@ app.patch('/api/admin/requirements/:id', requireAuth, requireAdmin, async (req, 
 });
 
 // Auth routes
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', loginLimiter, async (req, res) => {
   try {
     const username = String(req.body.username || '').trim();
     const password = String(req.body.password || '');
@@ -1638,8 +1681,122 @@ app.get('/api/documents/:docId/download', async (req, res) => {
   }
 });
 
+// Direct-to-Supabase signed upload URL (bypasses Vercel 4.5 MB serverless limit)
+app.post('/api/applications/:id/documents/upload-url', requireAuth, async (req, res) => {
+  try {
+    if (!isSupabaseStorageConfigured) {
+      return res.json({ mode: 'server' });
+    }
+    const id = Number(req.params.id);
+    const reqKey = String(req.body.requirement_key || 'other');
+    const filename = String(req.body.filename || '');
+    const fileSize = Number(req.body.file_size || 0);
+    if (!filename) return res.status(400).json({ error: 'Filename is required.' });
+    if (fileSize > MAX_FILE_BYTES) {
+      return res.status(400).json({ error: 'File too large. Maximum size is 10 MB.' });
+    }
+
+    const [rows] = await pool.query('SELECT * FROM applications WHERE id = ? LIMIT 1', [id]);
+    if (!rows[0]) return res.status(404).json({ error: 'Application not found.' });
+
+    const revCfgUpload = REVIEWER_CONFIG[req.user.role];
+    if (revCfgUpload && (reqKey !== 'letter_update' || rows[0].current_stage !== revCfgUpload.stage)) {
+      return res.status(403).json({ error: `${revCfgUpload.short} accounts may only upload letter updates on ${revCfgUpload.short}-stage applications.` });
+    }
+
+    const objectPath = await prepareUploadObjectPath(rows[0], reqKey, filename);
+    const signed = await createSignedUploadUrl(objectPath);
+    res.json({ mode: 'direct', ...signed });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Confirm direct-to-Supabase upload and record document metadata in PostgreSQL
+app.post('/api/applications/:id/documents/confirm', requireAuth, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const reqKey = String(req.body.requirement_key || 'other');
+    const reviewNote = String(req.body.review_note || '').trim() || null;
+    const rawStatus = String(req.body.doc_status || 'pending');
+    const docStatus = ['pending', 'verified', 'needs_revision'].includes(rawStatus) ? rawStatus : 'pending';
+    const originalFilename = path.basename(String(req.body.original_filename || 'document'));
+    const storedPath = String(req.body.stored_path || '').trim();
+    const fileSize = Number(req.body.file_size || 0);
+    const mimeType = String(req.body.mime_type || '') || null;
+
+    if (!storedPath) return res.status(400).json({ error: 'Missing stored file path.' });
+    if (fileSize > MAX_FILE_BYTES) {
+      return res.status(400).json({ error: 'File too large. Maximum size is 10 MB.' });
+    }
+
+    const [rows] = await pool.query('SELECT * FROM applications WHERE id = ? LIMIT 1', [id]);
+    if (!rows[0]) return res.status(404).json({ error: 'Application not found.' });
+
+    const revCfgUpload = REVIEWER_CONFIG[req.user.role];
+    if (revCfgUpload && (reqKey !== 'letter_update' || rows[0].current_stage !== revCfgUpload.stage)) {
+      return res.status(403).json({ error: `${revCfgUpload.short} accounts may only upload letter updates on ${revCfgUpload.short}-stage applications.` });
+    }
+
+    const label = reqKey === 'letter_update'
+      ? (docStatus === 'verified' ? 'Approved / Signed Letter' : docStatus === 'needs_revision' ? 'Revision / Returned Letter' : 'Letter Status Update')
+      : await getRequirementLabel(reqKey);
+
+    await pool.query(
+      `INSERT INTO application_documents (application_id, requirement_key, requirement_label, original_filename, stored_filename, file_size, mime_type, uploaded_by_type, uploaded_by_user_id, doc_status, review_note)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      [id, reqKey, label, originalFilename, storedPath, fileSize, mimeType, req.user.role, req.user.id, docStatus, reviewNote]
+    );
+    await addLog(
+      id,
+      req.user,
+      rows[0].current_stage,
+      reqKey === 'letter_update' ? `Letter Update Uploaded (${label})` : 'Document Uploaded',
+      `${originalFilename}${reviewNote ? ' — ' + reviewNote : ''}`
+    );
+    if (reqKey !== 'letter_update') {
+      await syncIeloStatus(id);
+    }
+    res.status(201).json({ message: 'File uploaded successfully.' });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Delete an individual uploaded document (Admin / Staff)
+app.delete('/api/applications/:id/documents/:docId', requireAuth, async (req, res) => {
+  try {
+    if (!['admin', 'staff'].includes(req.user.role)) {
+      return res.status(403).json({ error: 'Only Admin or Staff accounts can delete uploaded documents.' });
+    }
+    const appId = Number(req.params.id);
+    const docId = Number(req.params.docId);
+    const [docs] = await pool.query(
+      'SELECT * FROM application_documents WHERE id = ? AND application_id = ? LIMIT 1',
+      [docId, appId]
+    );
+    if (!docs[0]) return res.status(404).json({ error: 'Document not found.' });
+
+    await removeDocuments([docs[0].stored_filename]);
+    await pool.query('DELETE FROM application_documents WHERE id = ?', [docId]);
+    await addLog(
+      appId,
+      req.user,
+      'ielo',
+      'Document Deleted',
+      `Removed "${docs[0].original_filename}" (${docs[0].requirement_label}).`
+    );
+    if (docs[0].requirement_key !== 'letter_update') {
+      await syncIeloStatus(appId);
+    }
+    res.json({ message: 'Document deleted successfully.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // PUBLIC Applicant Portal routes (secured with Tracking Code + Registered Email verification)
-app.get('/api/portal/:code', async (req, res) => {
+app.get('/api/portal/:code', portalLimiter, async (req, res) => {
   try {
     const code = String(req.params.code || '').trim().toUpperCase();
     const email = String(req.query.email || '').trim().toLowerCase();
@@ -1665,7 +1822,72 @@ app.get('/api/portal/:code', async (req, res) => {
   }
 });
 
-app.post('/api/portal/:code/upload', upload.single('document'), async (req, res) => {
+// Direct-to-Supabase signed upload URL for Applicant Portal (bypasses Vercel 4.5 MB limit)
+app.post('/api/portal/:code/upload-url', portalLimiter, async (req, res) => {
+  try {
+    if (!isSupabaseStorageConfigured) {
+      return res.json({ mode: 'server' });
+    }
+    const code = String(req.params.code || '').trim().toUpperCase();
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const reqKey = String(req.body.requirement_key || 'other');
+    const filename = String(req.body.filename || '');
+    const fileSize = Number(req.body.file_size || 0);
+    if (!filename) return res.status(400).json({ error: 'Filename is required.' });
+    if (fileSize > MAX_FILE_BYTES) {
+      return res.status(400).json({ error: 'File too large. Maximum size is 10 MB.' });
+    }
+
+    const [rows] = await pool.query('SELECT * FROM applications WHERE tracking_code = ? LIMIT 1', [code]);
+    const current = rows[0];
+    if (!current || !email || !current.applicant_email || String(current.applicant_email).trim().toLowerCase() !== email) {
+      return res.status(403).json({ error: 'Verification failed. Tracking code and registered email do not match.' });
+    }
+
+    const objectPath = await prepareUploadObjectPath(current, reqKey, filename);
+    const signed = await createSignedUploadUrl(objectPath);
+    res.json({ mode: 'direct', ...signed });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/portal/:code/upload/confirm', portalLimiter, async (req, res) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const reqKey = String(req.body.requirement_key || 'other');
+    const originalFilename = path.basename(String(req.body.original_filename || 'document'));
+    const storedPath = String(req.body.stored_path || '').trim();
+    const fileSize = Number(req.body.file_size || 0);
+    const mimeType = String(req.body.mime_type || '') || null;
+
+    if (!storedPath) return res.status(400).json({ error: 'Missing stored file path.' });
+    if (fileSize > MAX_FILE_BYTES) {
+      return res.status(400).json({ error: 'File too large. Maximum size is 10 MB.' });
+    }
+
+    const [rows] = await pool.query('SELECT * FROM applications WHERE tracking_code = ? LIMIT 1', [code]);
+    const current = rows[0];
+    if (!current || !email || !current.applicant_email || String(current.applicant_email).trim().toLowerCase() !== email) {
+      return res.status(403).json({ error: 'Verification failed. Tracking code and registered email do not match.' });
+    }
+
+    const label = await getRequirementLabel(reqKey);
+    await pool.query(
+      `INSERT INTO application_documents (application_id, requirement_key, requirement_label, original_filename, stored_filename, file_size, mime_type, uploaded_by_type)
+       VALUES (?,?,?,?,?,?,?,'applicant')`,
+      [current.id, reqKey, label, originalFilename, storedPath, fileSize, mimeType]
+    );
+    await addLog(current.id, null, current.current_stage, 'Applicant Uploaded Requirement', `${label} (${originalFilename})`, current.applicant_name);
+    await syncIeloStatus(current.id);
+    res.status(201).json({ message: 'Requirement uploaded successfully!' });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/portal/:code/upload', portalLimiter, upload.single('document'), async (req, res) => {
   try {
     const code = String(req.params.code || '').trim().toUpperCase();
     const email = String(req.body.email || '').trim().toLowerCase();

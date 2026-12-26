@@ -176,6 +176,62 @@ export async function apiFetch(url, options = {}) {
   }
 }
 
+export async function uploadDocumentSmart({
+  urlInit,
+  urlConfirm,
+  urlFallback,
+  file,
+  meta = {},
+}) {
+  if (!file) throw new Error('Please select a file.');
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error('File too large. Maximum size is 10 MB.');
+  }
+
+  // Ask backend for a direct-to-Supabase signed upload URL (bypasses Vercel 4.5 MB limit)
+  const init = await apiFetch(urlInit, {
+    method: 'POST',
+    body: {
+      ...meta,
+      filename: file.name,
+      file_size: file.size,
+      mime_type: file.type || 'application/octet-stream',
+    },
+  });
+
+  if (init?.mode === 'direct' && init.signedUrl) {
+    const uploadRes = await fetch(init.signedUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+      },
+      body: file,
+    });
+    if (!uploadRes.ok) {
+      const errText = await uploadRes.text().catch(() => '');
+      throw new Error(`Direct upload failed (${uploadRes.status}). ${errText}`.trim());
+    }
+    return apiFetch(urlConfirm, {
+      method: 'POST',
+      body: {
+        ...meta,
+        original_filename: file.name,
+        stored_path: init.path,
+        file_size: file.size,
+        mime_type: file.type || 'application/octet-stream',
+      },
+    });
+  }
+
+  // Fallback to traditional multipart FormData upload (e.g., local fallback mode)
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(meta)) {
+    if (v !== undefined && v !== null) fd.append(k, String(v));
+  }
+  fd.append('document', file);
+  return apiFetch(urlFallback, { method: 'POST', body: fd });
+}
+
 export function downloadDocumentUrl(docId) {
   const token = getToken();
   return `/api/documents/${docId}/download?token=${encodeURIComponent(token || '')}`;

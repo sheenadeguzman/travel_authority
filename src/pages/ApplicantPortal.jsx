@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { apiFetch } from '../api.js';
+import { apiFetch, uploadDocumentSmart } from '../api.js';
 import { ApplicationFlowchart } from '../components/Flowchart.jsx';
 import {
   formatBytes,
@@ -50,16 +50,19 @@ export default function ApplicantPortal() {
   async function handleUpload(e) {
     e.preventDefault();
     if (!file || !data || !verifiedEmail) return;
-    const fd = new FormData();
-    fd.append('requirement_key', reqKey || 'other');
-    fd.append('email', verifiedEmail);
-    fd.append('document', file);
+    const encodedCode = encodeURIComponent(data.application.tracking_code);
     setBusy(true);
     setMsg(null);
     try {
-      const res = await apiFetch(`/api/portal/${encodeURIComponent(data.application.tracking_code)}/upload`, {
-        method: 'POST',
-        body: fd,
+      const res = await uploadDocumentSmart({
+        urlInit: `/api/portal/${encodedCode}/upload-url`,
+        urlConfirm: `/api/portal/${encodedCode}/upload/confirm`,
+        urlFallback: `/api/portal/${encodedCode}/upload`,
+        file,
+        meta: {
+          requirement_key: reqKey || 'other',
+          email: verifiedEmail,
+        },
       });
       setMsg({ type: 'success', text: res.message });
       setFile(null);

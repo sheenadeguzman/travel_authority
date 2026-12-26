@@ -112,8 +112,7 @@ export default function ApplicantPortal() {
           </div>
         </div>
         <form
-          className="filter-bar"
-          style={{ marginBottom: 0 }}
+          className="portal-verify-form"
           onSubmit={(e) => {
             e.preventDefault();
             const c = codeInput.trim().toUpperCase();
@@ -137,9 +136,8 @@ export default function ApplicantPortal() {
             onChange={(e) => setEmailInput(e.target.value)}
             placeholder="Registered Email Address"
             required
-            style={{ flex: '1 1 220px', minWidth: 0 }}
           />
-          <button type="submit" className="btn btn-primary btn-sm">Verify &amp; Check Status</button>
+          <button type="submit" className="btn btn-primary">Verify &amp; Check Status</button>
         </form>
       </div>
 

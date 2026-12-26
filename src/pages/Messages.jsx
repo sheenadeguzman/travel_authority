@@ -62,12 +62,47 @@ If you need assistance or need to update your registered email address, please r
 
 Thank you!`;
 
+const USER_DEFAULT_SUBJECT = 'Internal Notice — BSC Travel Authority System';
+const USER_DEFAULT_BODY = `Dear {name},
+
+Greetings from the Office of Internationalization and External Linkages (IELO), Batanes State College.
+
+This is an internal notice regarding the Foreign Travel Authority System for your office ({office} — {role}).
+
+Please log in to your account ({username}) to review any pending applications or updates assigned to your office.
+
+Thank you for your continued cooperation.
+
+Respectfully,
+Office of Internationalization and External Linkages (IELO)
+Batanes State College`;
+
 const EMAIL_TEMPLATES = [
   { id: 'notice', label: 'Requirements Notice', subject: DEFAULT_SUBJECT, body: DEFAULT_BODY },
   { id: 'guide', label: 'How to Use Portal (Step-by-Step)', subject: GUIDE_SUBJECT, body: GUIDE_BODY },
 ];
 
+const USER_TEMPLATES = [
+  { id: 'office_notice', label: 'Office Notice', subject: USER_DEFAULT_SUBJECT, body: USER_DEFAULT_BODY },
+];
+
 const PERSONALIZE_TOKENS = ['{name}', '{tracking_code}', '{destination}', '{stage}', '{portal_link}'];
+const USER_TOKENS = ['{name}', '{username}', '{role}', '{office}'];
+
+const USER_CATEGORIES = [
+  { id: 'all', label: 'All Users', filter: () => true },
+  { id: 'reviewers', label: 'Reviewers', filter: (u) => ['csdb', 'acad_council', 'ias', 'bot'].includes(u.role) },
+  { id: 'staff_admin', label: 'Staff & Admin', filter: (u) => ['staff', 'admin'].includes(u.role) },
+];
+
+const ROLE_DISPLAY = {
+  admin: 'Administrator',
+  staff: 'IELO Staff',
+  csdb: 'CSDB Reviewer',
+  acad_council: 'Academic Council',
+  ias: 'IAS Reviewer',
+  bot: 'BOT Reviewer',
+};
 
 const CATEGORIES = [
   { id: 'all', label: 'All Applicants', filter: () => true },
@@ -77,12 +112,17 @@ const CATEGORIES = [
 ];
 
 export default function Messages() {
+  const [mode, setMode] = useState('applicants'); // 'applicants' | 'users'
   const [apps, setApps] = useState([]);
+  const [systemUsers, setSystemUsers] = useState([]);
   const [history, setHistory] = useState([]);
   const [category, setCategory] = useState('all');
+  const [userCategory, setUserCategory] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
+  const [selectedUserIds, setSelectedUserIds] = useState([]);
   const [templates, setTemplates] = useState(EMAIL_TEMPLATES);
+  const [userTemplates, setUserTemplates] = useState(USER_TEMPLATES);
   const [activeTplId, setActiveTplId] = useState('notice');
   const [subject, setSubject] = useState(DEFAULT_SUBJECT);
   const [message, setMessage] = useState(DEFAULT_BODY);
@@ -93,13 +133,15 @@ export default function Messages() {
 
   async function loadData(selectAllInitial = false) {
     try {
-      const [appRows, histRows, savedTemplates] = await Promise.all([
+      const [appRows, userRows, histRows, savedTemplates] = await Promise.all([
         apiFetch('/api/applications'),
+        apiFetch('/api/messages/users').catch(() => []),
         apiFetch('/api/messages/history'),
         apiFetch('/api/messages/templates').catch(() => []),
       ]);
       const list = appRows || [];
       setApps(list);
+      setSystemUsers(userRows || []);
       setHistory(histRows || []);
 
       if (Array.isArray(savedTemplates) && savedTemplates.length > 0) {
@@ -111,6 +153,12 @@ export default function Messages() {
             : def
         );
         setTemplates(merged);
+        const mergedUsers = USER_TEMPLATES.map((def) =>
+          byKey[def.id]
+            ? { ...def, label: byKey[def.id].label || def.label, subject: byKey[def.id].subject, body: byKey[def.id].body }
+            : def
+        );
+        setUserTemplates(mergedUsers);
         if (selectAllInitial) {
           const initialTpl = merged.find((t) => t.id === 'notice') || merged[0];
           if (initialTpl) {
@@ -122,6 +170,7 @@ export default function Messages() {
 
       if (selectAllInitial) {
         setSelectedIds(list.filter((a) => a.applicant_email).map((a) => a.id));
+        setSelectedUserIds((userRows || []).filter((u) => u.email).map((u) => u.id));
       }
     } catch (err) {
       setFlash({ type: 'error', text: err.message });
@@ -187,14 +236,75 @@ export default function Messages() {
     }, 0);
   }
 
+  const visibleUsers = useMemo(() => {
+    const cat = USER_CATEGORIES.find((c) => c.id === userCategory) || USER_CATEGORIES[0];
+    const base = systemUsers.filter(cat.filter);
+    const q = search.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (u) =>
+        String(u.full_name || '').toLowerCase().includes(q) ||
+        String(u.username || '').toLowerCase().includes(q) ||
+        String(u.email || '').toLowerCase().includes(q) ||
+        String(u.office || '').toLowerCase().includes(q) ||
+        String(u.role || '').toLowerCase().includes(q)
+    );
+  }, [systemUsers, userCategory, search]);
+
+  function handleModeChange(nextMode) {
+    setMode(nextMode);
+    setSearch('');
+    setFlash(null);
+    if (nextMode === 'users') {
+      const tpl = userTemplates[0] || USER_TEMPLATES[0];
+      setActiveTplId(tpl.id);
+      setSubject(tpl.subject);
+      setMessage(tpl.body);
+    } else {
+      const tpl = templates.find((t) => t.id === 'notice') || templates[0];
+      setActiveTplId(tpl.id);
+      setSubject(tpl.subject);
+      setMessage(tpl.body);
+    }
+  }
+
+  function handleUserCategoryChange(nextCatId) {
+    setUserCategory(nextCatId);
+    const cat = USER_CATEGORIES.find((c) => c.id === nextCatId) || USER_CATEGORIES[0];
+    setSelectedUserIds(systemUsers.filter(cat.filter).filter((u) => u.email).map((u) => u.id));
+  }
+
+  function toggleUserId(id) {
+    setSelectedUserIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  const allVisibleUsersSelected =
+    visibleUsers.length > 0 && visibleUsers.every((u) => selectedUserIds.includes(u.id));
+
+  function toggleClearOrAllUsers() {
+    if (selectedUserIds.length > 0 && allVisibleUsersSelected) {
+      setSelectedUserIds([]);
+    } else {
+      setSelectedUserIds(visibleUsers.filter((u) => u.email).map((u) => u.id));
+    }
+  }
+
   function resetDefault() {
-    const def = EMAIL_TEMPLATES.find((t) => t.id === activeTplId) || EMAIL_TEMPLATES[0];
-    setSubject(def.subject);
-    setMessage(def.body);
+    if (mode === 'users') {
+      const def = USER_TEMPLATES.find((t) => t.id === activeTplId) || USER_TEMPLATES[0];
+      setSubject(def.subject);
+      setMessage(def.body);
+    } else {
+      const def = EMAIL_TEMPLATES.find((t) => t.id === activeTplId) || EMAIL_TEMPLATES[0];
+      setSubject(def.subject);
+      setMessage(def.body);
+    }
   }
 
   async function handleSaveTemplate() {
-    const current = templates.find((t) => t.id === activeTplId) || EMAIL_TEMPLATES[0];
+    const list = mode === 'users' ? userTemplates : templates;
+    const defaults = mode === 'users' ? USER_TEMPLATES : EMAIL_TEMPLATES;
+    const current = list.find((t) => t.id === activeTplId) || defaults[0];
     if (!subject.trim() || !message.trim()) {
       setFlash({ type: 'error', text: 'Please enter both subject and message body before saving.' });
       return;
@@ -210,11 +320,12 @@ export default function Messages() {
           body: message.trim(),
         },
       });
-      setTemplates((prev) =>
+      const updater = (prev) =>
         prev.map((t) =>
           t.id === current.id ? { ...t, subject: subject.trim(), body: message.trim() } : t
-        )
-      );
+        );
+      if (mode === 'users') setUserTemplates(updater);
+      else setTemplates(updater);
       setFlash({ type: 'success', text: res.message || 'Template saved!' });
     } catch (err) {
       setFlash({ type: 'error', text: err.message });
@@ -225,18 +336,28 @@ export default function Messages() {
 
   async function handleSend(e) {
     e.preventDefault();
-    if (selectedIds.length === 0 || !subject.trim() || !message.trim()) return;
+    const activeIds = mode === 'users' ? selectedUserIds : selectedIds;
+    if (activeIds.length === 0 || !subject.trim() || !message.trim()) return;
     setBusy(true);
     setFlash(null);
     try {
-      const res = await apiFetch('/api/messages/send', {
-        method: 'POST',
-        body: {
-          application_ids: selectedIds,
-          subject: subject.trim(),
-          message: message.trim(),
-        },
-      });
+      const res = mode === 'users'
+        ? await apiFetch('/api/messages/send-users', {
+            method: 'POST',
+            body: {
+              user_ids: activeIds,
+              subject: subject.trim(),
+              message: message.trim(),
+            },
+          })
+        : await apiFetch('/api/messages/send', {
+            method: 'POST',
+            body: {
+              application_ids: activeIds,
+              subject: subject.trim(),
+              message: message.trim(),
+            },
+          });
       setFlash({ type: res.sent ? 'success' : 'info', text: res.message });
       await loadData(false);
     } catch (err) {
@@ -267,33 +388,77 @@ export default function Messages() {
           </div>
 
           <form onSubmit={handleSend}>
+            {/* Recipient Mode Switch */}
+            <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+              <button
+                type="button"
+                onClick={() => handleModeChange('applicants')}
+                className={`btn btn-sm ${mode === 'applicants' ? 'btn-primary' : 'btn-outline'}`}
+                style={{ borderRadius: 8, fontWeight: 700, padding: '8px 14px' }}
+              >
+                Applicants ({apps.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => handleModeChange('users')}
+                className={`btn btn-sm ${mode === 'users' ? 'btn-primary' : 'btn-outline'}`}
+                style={{ borderRadius: 8, fontWeight: 700, padding: '8px 14px' }}
+              >
+                System Users / Offices ({systemUsers.length})
+              </button>
+            </div>
+
             {/* Category Tabs */}
             <div style={{ marginBottom: 16 }}>
               <div style={{ fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.05em', color: '#475569', marginBottom: 8 }}>
                 Select Recipient Category
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8 }}>
-                {CATEGORIES.map((cat) => {
-                  const count = apps.filter(cat.filter).length;
-                  const active = category === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => handleCategoryChange(cat.id)}
-                      className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
-                      style={{
-                        justifyContent: 'center',
-                        padding: '9px 10px',
-                        fontWeight: 700,
-                        borderRadius: 8,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {cat.label} ({count})
-                    </button>
-                  );
-                })}
+                {mode === 'applicants' ? (
+                  CATEGORIES.map((cat) => {
+                    const count = apps.filter(cat.filter).length;
+                    const active = category === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => handleCategoryChange(cat.id)}
+                        className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                        style={{
+                          justifyContent: 'center',
+                          padding: '9px 10px',
+                          fontWeight: 700,
+                          borderRadius: 8,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {cat.label} ({count})
+                      </button>
+                    );
+                  })
+                ) : (
+                  USER_CATEGORIES.map((cat) => {
+                    const count = systemUsers.filter(cat.filter).length;
+                    const active = userCategory === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => handleUserCategoryChange(cat.id)}
+                        className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                        style={{
+                          justifyContent: 'center',
+                          padding: '9px 10px',
+                          fontWeight: 700,
+                          borderRadius: 8,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {cat.label} ({count})
+                      </button>
+                    );
+                  })
+                )}
               </div>
             </div>
 
@@ -303,7 +468,7 @@ export default function Messages() {
                 Email Template
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {templates.map((tpl) => {
+                {(mode === 'users' ? userTemplates : templates).map((tpl) => {
                   const active = activeTplId === tpl.id;
                   return (
                     <button
@@ -347,7 +512,7 @@ export default function Messages() {
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                   <span className="muted" style={{ fontSize: 11 }}>Personalize:</span>
-                  {PERSONALIZE_TOKENS.map((tok) => (
+                  {(mode === 'users' ? USER_TOKENS : PERSONALIZE_TOKENS).map((tok) => (
                     <button
                       key={tok}
                       type="button"
@@ -401,7 +566,7 @@ export default function Messages() {
             <div style={{ marginTop: 6, marginBottom: 14 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
                 <span style={{ fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.05em', color: '#475569' }}>
-                  Target Queue ({selectedIds.length} of {visibleApps.length} selected)
+                  Target Queue ({mode === 'users' ? `${selectedUserIds.length} of ${visibleUsers.length}` : `${selectedIds.length} of ${visibleApps.length}`} selected)
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: '1 1 220px', justifyContent: 'flex-end' }}>
                   <input
@@ -413,11 +578,13 @@ export default function Messages() {
                   />
                   <button
                     type="button"
-                    onClick={toggleClearOrAll}
+                    onClick={mode === 'users' ? toggleClearOrAllUsers : toggleClearOrAll}
                     className="btn btn-sm"
                     style={{ background: '#fef3c7', border: '1px solid #fcd34d', color: '#92400e', fontWeight: 700, padding: '5px 11px' }}
                   >
-                    {selectedIds.length > 0 && allVisibleSelected ? 'Clear All' : 'Select All'}
+                    {mode === 'users'
+                      ? (selectedUserIds.length > 0 && allVisibleUsersSelected ? 'Clear All' : 'Select All')
+                      : (selectedIds.length > 0 && allVisibleSelected ? 'Clear All' : 'Select All')}
                   </button>
                 </div>
               </div>
@@ -431,7 +598,55 @@ export default function Messages() {
                   background: '#fff',
                 }}
               >
-                {visibleApps.length === 0 ? (
+                {mode === 'users' ? (
+                  visibleUsers.length === 0 ? (
+                    <div className="empty-state" style={{ padding: 24 }}>No matching users in this category.</div>
+                  ) : (
+                    visibleUsers.map((u, idx) => {
+                      const checked = selectedUserIds.includes(u.id);
+                      const hasEmail = Boolean(u.email);
+                      return (
+                        <label
+                          key={u.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: '6px 11px',
+                            padding: '10px 14px',
+                            borderBottom: idx === visibleUsers.length - 1 ? 'none' : '1px solid var(--border)',
+                            cursor: hasEmail ? 'pointer' : 'not-allowed',
+                            background: checked ? '#fdf8f8' : '#fff',
+                            opacity: hasEmail ? 1 : 0.6,
+                            margin: 0,
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={!hasEmail}
+                            onChange={() => toggleUserId(u.id)}
+                            style={{ width: 16, height: 16, accentColor: 'var(--maroon)', flexShrink: 0 }}
+                          />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--navy)' }}>{u.full_name}</div>
+                            <div className="muted" style={{ fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {u.email || 'No email on file'}
+                            </div>
+                          </div>
+                          <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                            <span className="badge badge-indigo" style={{ fontSize: 10, textTransform: 'uppercase' }}>
+                              {ROLE_DISPLAY[u.role] || u.role}
+                            </span>
+                            <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
+                              @{u.username} &bull; {u.office}
+                            </div>
+                          </div>
+                        </label>
+                      );
+                    })
+                  )
+                ) : visibleApps.length === 0 ? (
                   <div className="empty-state" style={{ padding: 24 }}>No matching recipients in this category.</div>
                 ) : (
                   visibleApps.map((a, idx) => {
@@ -484,7 +699,7 @@ export default function Messages() {
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={busy || selectedIds.length === 0}
+              disabled={busy || (mode === 'users' ? selectedUserIds.length : selectedIds.length) === 0}
               style={{
                 width: '100%',
                 justifyContent: 'center',
@@ -504,7 +719,10 @@ export default function Messages() {
               <span>
                 {busy
                   ? 'Sending Messages...'
-                  : `Send Email Message to ${selectedIds.length} Recipient${selectedIds.length === 1 ? '' : 's'}`}
+                  : (() => {
+                      const count = mode === 'users' ? selectedUserIds.length : selectedIds.length;
+                      return `Send Email Message to ${count} ${mode === 'users' ? 'User' : 'Recipient'}${count === 1 ? '' : 's'}`;
+                    })()}
               </span>
             </button>
           </form>

@@ -1555,6 +1555,134 @@ app.put('/api/messages/templates/:key', requireAuth, requireRole('admin', 'staff
   }
 });
 
+app.get('/api/messages/users', requireAuth, requireRole('admin', 'staff'), async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT id, full_name, username, email, role, office
+       FROM users
+       WHERE is_active = TRUE
+       ORDER BY role ASC, full_name ASC`
+    );
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/messages/send-users', requireAuth, requireRole('admin', 'staff'), async (req, res) => {
+  try {
+    const rawIds = Array.isArray(req.body?.user_ids)
+      ? req.body.user_ids
+      : req.body?.user_id
+        ? [req.body.user_id]
+        : [];
+    const userIds = [...new Set(rawIds.map(Number).filter((n) => Number.isFinite(n) && n > 0))];
+    const subjectTpl = String(req.body?.subject || '').trim();
+    const messageTpl = String(req.body?.message || '').trim();
+
+    if (userIds.length === 0 || !subjectTpl || !messageTpl) {
+      return res.status(400).json({ error: 'Please select at least one user and enter both subject and message.' });
+    }
+
+    const [rows] = await pool.query(
+      'SELECT id, full_name, username, email, role, office FROM users WHERE id = ANY(?::int[]) AND is_active = TRUE',
+      [userIds]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: 'No matching active users found.' });
+
+    const roleLabel = (r) =>
+      ({
+        admin: 'Administrator',
+        staff: 'IELO Staff',
+        csdb: 'CSDB Reviewer',
+        acad_council: 'Academic Council Reviewer',
+        ias: 'IAS Reviewer',
+        bot: 'BOT Reviewer',
+      }[r] || String(r || '').toUpperCase());
+
+    const applyTokens = (str, u) =>
+      String(str)
+        .replace(/\{name\}/gi, u.full_name || '')
+        .replace(/\{username\}/gi, u.username || '')
+        .replace(/\{role\}/gi, roleLabel(u.role))
+        .replace(/\{office\}/gi, u.office || '');
+
+    let sentCount = 0;
+    let previewCount = 0;
+    let skippedNoEmail = 0;
+    let failedCount = 0;
+    let lastError = '';
+
+    for (const u of rows) {
+      if (!u.email) {
+        skippedNoEmail += 1;
+        continue;
+      }
+      const subject = applyTokens(subjectTpl, u);
+      const message = applyTokens(messageTpl, u);
+      const textBody = `${message}\n\n— BSC Office of Internationalization and External Linkages (IELO)`;
+      const htmlBody = `
+        <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+          <div style="background: #6b0f1a; color: #ffffff; padding: 16px 20px; border-bottom: 3px solid #d4af37;">
+            <div style="font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .85;">Batanes State College &bull; IELO</div>
+            <div style="font-size: 17px; font-weight: 700; margin-top: 2px;">Internal Office Notice</div>
+          </div>
+          <div style="padding: 20px;">
+            <div style="white-space: pre-wrap; line-height: 1.55; margin: 0 0 16px;">${escapeHtml(message)}</div>
+            <p style="margin: 18px 0 0; font-size: 12px; color: #64748b;">Sent by ${escapeHtml(req.user.full_name)} &bull; BSC Office of Internationalization and External Linkages (IELO)</p>
+          </div>
+        </div>
+      `;
+
+      const result = await sendNotificationEmail({ to: u.email, subject, text: textBody, html: htmlBody });
+      const logSuffix = result.sent
+        ? ''
+        : result.reason === 'smtp_not_configured'
+          ? ' (Preview only: SMTP not configured)'
+          : ` (Failed: ${result.reason || 'unknown error'})`;
+
+      await addLog(
+        null,
+        req.user,
+        'system',
+        'Message Sent',
+        `To: ${u.full_name} (${u.email}) — Subject: ${subject}${logSuffix}`
+      );
+
+      if (result.sent) sentCount += 1;
+      else if (result.reason === 'smtp_not_configured') previewCount += 1;
+      else {
+        failedCount += 1;
+        lastError = result.reason || 'Unknown SMTP error';
+      }
+    }
+
+    if (sentCount > 0) {
+      return res.json({
+        ok: true,
+        sent: true,
+        sentCount,
+        message: `Email sent to ${sentCount} user(s)${skippedNoEmail ? ` (${skippedNoEmail} skipped — no email)` : ''}${failedCount ? `, ${failedCount} failed` : ''}.`,
+      });
+    }
+    if (previewCount > 0) {
+      return res.json({
+        ok: true,
+        sent: false,
+        preview: true,
+        message: `Logged preview email for ${previewCount} user(s). Configure SMTP_* in .env to send real emails.`,
+      });
+    }
+    return res.status(400).json({
+      error: skippedNoEmail > 0
+        ? 'Selected user(s) do not have email addresses on file.'
+        : `Failed to send email${lastError ? `: ${lastError}` : '.'}`,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/messages/history', requireAuth, requireRole('admin', 'staff'), async (_req, res) => {
   try {
     const [rows] = await pool.query(

@@ -1,6 +1,7 @@
 const TOKEN_KEY = 'ta_auth_token';
 const ACTIVITY_KEY = 'ta_last_activity';
 const SYNC_QUEUE_KEY = 'ta_sync_queue';
+const CACHED_USER_KEY = 'ta_cached_user';
 export const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 
 export function getToken() {
@@ -12,9 +13,24 @@ export function setToken(token) {
   touchActivity();
 }
 
+export function setCachedUser(user) {
+  if (user) sessionStorage.setItem(CACHED_USER_KEY, JSON.stringify(user));
+  else sessionStorage.removeItem(CACHED_USER_KEY);
+}
+
+export function getCachedUser() {
+  try {
+    const raw = sessionStorage.getItem(CACHED_USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function clearToken() {
   sessionStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(ACTIVITY_KEY);
+  sessionStorage.removeItem(CACHED_USER_KEY);
   // Also clear any legacy localStorage token from earlier versions
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(ACTIVITY_KEY);
@@ -144,6 +160,11 @@ export async function apiFetch(url, options = {}) {
     !url.includes('/export/');
   const cacheKey = isCacheableGet ? `ta_cache:${url}` : null;
 
+  // Friendly message for auth actions when offline
+  if (!navigator.onLine && url.startsWith('/api/auth/') && url !== '/api/auth/me') {
+    throw new Error("You're currently offline. Please connect to the internet to continue.");
+  }
+
   // If browser is offline and action is queueable JSON, save for auto-sync
   if (!navigator.onLine && isQueueable) {
     queueOfflineRequest(url, method, options.body);
@@ -195,6 +216,9 @@ export async function apiFetch(url, options = {}) {
         offlineQueued: true,
         message: 'Connection lost: change saved locally and will auto-sync when back online.',
       };
+    }
+    if (err instanceof TypeError && url.startsWith('/api/auth/') && url !== '/api/auth/me') {
+      throw new Error("You're currently offline. Please connect to the internet to continue.");
     }
     if (err instanceof TypeError && cacheKey) {
       try {

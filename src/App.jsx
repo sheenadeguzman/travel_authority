@@ -4,6 +4,8 @@ import {
   apiFetch,
   getToken,
   clearToken,
+  setCachedUser,
+  getCachedUser,
   touchActivity,
   isSessionIdle,
   IDLE_TIMEOUT_MS,
@@ -62,12 +64,29 @@ export default function App() {
       navigate('/login?reason=idle', { replace: true });
       return;
     }
+    if (!navigator.onLine) {
+      const cached = getCachedUser();
+      if (cached) {
+        setUser(cached);
+        setLoading(false);
+        return;
+      }
+    }
     apiFetch('/api/auth/me')
       .then((data) => {
         touchActivity();
+        setCachedUser(data.user);
         setUser(data.user);
       })
-      .catch(() => {
+      .catch((err) => {
+        // Only clear session if server rejected auth; keep cached user during network drop
+        if (err instanceof TypeError || !navigator.onLine) {
+          const cached = getCachedUser();
+          if (cached) {
+            setUser(cached);
+            return;
+          }
+        }
         clearToken();
         setUser(null);
       })

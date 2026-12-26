@@ -133,6 +133,17 @@ export async function apiFetch(url, options = {}) {
     headers['Content-Type'] = 'application/json';
   }
 
+  const isCacheableGet =
+    method === 'GET' &&
+    url.startsWith('/api/') &&
+    !url.startsWith('/api/auth/') &&
+    !url.startsWith('/api/health') &&
+    !url.includes('/download') &&
+    !url.includes('/preview-url') &&
+    !url.includes('/zip') &&
+    !url.includes('/export/');
+  const cacheKey = isCacheableGet ? `ta_cache:${url}` : null;
+
   // If browser is offline and action is queueable JSON, save for auto-sync
   if (!navigator.onLine && isQueueable) {
     queueOfflineRequest(url, method, options.body);
@@ -140,6 +151,14 @@ export async function apiFetch(url, options = {}) {
       offlineQueued: true,
       message: 'Offline: change saved locally and will auto-sync when connected.',
     };
+  }
+
+  // If browser is offline and request is a cacheable GET, return last cached data
+  if (!navigator.onLine && cacheKey) {
+    try {
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) return JSON.parse(cached);
+    } catch {}
   }
 
   try {
@@ -162,15 +181,26 @@ export async function apiFetch(url, options = {}) {
       }
       throw new Error(data.error || `Request failed (${res.status})`);
     }
+    if (cacheKey) {
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify(data));
+      } catch {}
+    }
     return data;
   } catch (err) {
-    // Network drop during fetch — queue safely if JSON mutation
+    // Network drop during fetch — queue safely if JSON mutation, or serve cached GET
     if (err instanceof TypeError && isQueueable) {
       queueOfflineRequest(url, method, options.body);
       return {
         offlineQueued: true,
         message: 'Connection lost: change saved locally and will auto-sync when back online.',
       };
+    }
+    if (err instanceof TypeError && cacheKey) {
+      try {
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) return JSON.parse(cached);
+      } catch {}
     }
     throw err;
   }

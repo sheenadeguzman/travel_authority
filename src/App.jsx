@@ -9,6 +9,7 @@ import {
   IDLE_TIMEOUT_MS,
 } from './api.js';
 import Layout from './components/Layout.jsx';
+import InstallPrompt from './components/InstallPrompt.jsx';
 import Login from './pages/Login.jsx';
 
 const Register = lazy(() => import('./pages/Register.jsx'));
@@ -127,6 +128,7 @@ export default function App() {
   }
 
   return (
+    <>
     <Suspense fallback={PageFallback}>
     <Routes>
       <Route path="/portal" element={<ApplicantPortal />} />
@@ -184,5 +186,7 @@ export default function App() {
       <Route path="*" element={<Navigate to={user ? '/' : '/login'} replace />} />
     </Routes>
     </Suspense>
+    <InstallPrompt />
+    </>
   );
 }

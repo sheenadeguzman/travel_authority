@@ -1,0 +1,24 @@
+{
+  "name": "BSC Travel Authority Flow",
+  "short_name": "Travel Authority",
+  "description": "Foreign Travel Authority Process Flow System — Batanes State College (IELO)",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#6b0f1a",
+  "icons": [
+    {
+      "src": "/bsc-logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/bsc-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

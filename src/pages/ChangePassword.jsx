@@ -21,7 +21,9 @@ export default function ChangePassword({ user, onChanged, onLogout }) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPass, setShowPass] = useState(false);
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -79,7 +81,7 @@ export default function ChangePassword({ user, onChanged, onLogout }) {
               <div className="password-wrap">
                 <input
                   id="current_password"
-                  type={showPass ? 'text' : 'password'}
+                  type={showCurrent ? 'text' : 'password'}
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   placeholder="Enter current / temporary password"
@@ -90,39 +92,63 @@ export default function ChangePassword({ user, onChanged, onLogout }) {
                 <button
                   type="button"
                   className="password-toggle"
-                  onClick={() => setShowPass((v) => !v)}
-                  aria-label={showPass ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowCurrent((v) => !v)}
+                  aria-label={showCurrent ? 'Hide current password' : 'Show current password'}
                   style={{ display: 'grid', placeItems: 'center' }}
                 >
-                  <EyeIcon open={showPass} />
+                  <EyeIcon open={showCurrent} />
                 </button>
               </div>
             </div>
 
             <div className="form-group">
               <label htmlFor="new_password">New Password *</label>
-              <input
-                id="new_password"
-                type={showPass ? 'text' : 'password'}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
-                minLength={6}
-                required
-              />
+              <div className="password-wrap">
+                <input
+                  id="new_password"
+                  type={showNew ? 'text' : 'password'}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Minimum 6 characters"
+                  style={{ paddingRight: 40 }}
+                  minLength={6}
+                  required
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowNew((v) => !v)}
+                  aria-label={showNew ? 'Hide new password' : 'Show new password'}
+                  style={{ display: 'grid', placeItems: 'center' }}
+                >
+                  <EyeIcon open={showNew} />
+                </button>
+              </div>
             </div>
 
             <div className="form-group">
               <label htmlFor="confirm_new_password">Confirm New Password *</label>
-              <input
-                id="confirm_new_password"
-                type={showPass ? 'text' : 'password'}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter new password"
-                minLength={6}
-                required
-              />
+              <div className="password-wrap">
+                <input
+                  id="confirm_new_password"
+                  type={showConfirm ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  style={{ paddingRight: 40 }}
+                  minLength={6}
+                  required
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowConfirm((v) => !v)}
+                  aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+                  style={{ display: 'grid', placeItems: 'center' }}
+                >
+                  <EyeIcon open={showConfirm} />
+                </button>
+              </div>
             </div>
 
             <button type="submit" className="auth-submit" disabled={busy}>

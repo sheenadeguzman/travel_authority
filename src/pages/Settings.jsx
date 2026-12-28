@@ -33,7 +33,9 @@ export default function Settings({ user, onUserUpdated }) {
     new_password: '',
     confirm_password: '',
   });
-  const [showPass, setShowPass] = useState(false);
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [passFlash, setPassFlash] = useState(null);
   const [savingPass, setSavingPass] = useState(false);
 
@@ -175,7 +177,7 @@ export default function Settings({ user, onUserUpdated }) {
             <div className="password-wrap">
               <input
                 id="s_current_password"
-                type={showPass ? 'text' : 'password'}
+                type={showCurrent ? 'text' : 'password'}
                 value={passwords.current_password}
                 onChange={(e) => setPasswords({ ...passwords, current_password: e.target.value })}
                 style={{ paddingRight: 40 }}
@@ -184,35 +186,59 @@ export default function Settings({ user, onUserUpdated }) {
               <button
                 type="button"
                 className="password-toggle"
-                onClick={() => setShowPass((v) => !v)}
-                aria-label={showPass ? 'Hide password' : 'Show password'}
+                onClick={() => setShowCurrent((v) => !v)}
+                aria-label={showCurrent ? 'Hide current password' : 'Show current password'}
                 style={{ display: 'grid', placeItems: 'center' }}
               >
-                <EyeIcon open={showPass} />
+                <EyeIcon open={showCurrent} />
               </button>
             </div>
           </div>
           <div className="form-group">
             <label htmlFor="s_new_password">New Password *</label>
-            <input
-              id="s_new_password"
-              type={showPass ? 'text' : 'password'}
-              value={passwords.new_password}
-              onChange={(e) => setPasswords({ ...passwords, new_password: e.target.value })}
-              minLength={6}
-              required
-            />
+            <div className="password-wrap">
+              <input
+                id="s_new_password"
+                type={showNew ? 'text' : 'password'}
+                value={passwords.new_password}
+                onChange={(e) => setPasswords({ ...passwords, new_password: e.target.value })}
+                style={{ paddingRight: 40 }}
+                minLength={6}
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowNew((v) => !v)}
+                aria-label={showNew ? 'Hide new password' : 'Show new password'}
+                style={{ display: 'grid', placeItems: 'center' }}
+              >
+                <EyeIcon open={showNew} />
+              </button>
+            </div>
           </div>
           <div className="form-group">
             <label htmlFor="s_confirm_password">Confirm New Password *</label>
-            <input
-              id="s_confirm_password"
-              type={showPass ? 'text' : 'password'}
-              value={passwords.confirm_password}
-              onChange={(e) => setPasswords({ ...passwords, confirm_password: e.target.value })}
-              minLength={6}
-              required
-            />
+            <div className="password-wrap">
+              <input
+                id="s_confirm_password"
+                type={showConfirm ? 'text' : 'password'}
+                value={passwords.confirm_password}
+                onChange={(e) => setPasswords({ ...passwords, confirm_password: e.target.value })}
+                style={{ paddingRight: 40 }}
+                minLength={6}
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowConfirm((v) => !v)}
+                aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+                style={{ display: 'grid', placeItems: 'center' }}
+              >
+                <EyeIcon open={showConfirm} />
+              </button>
+            </div>
           </div>
           <button type="submit" className="btn btn-primary" disabled={savingPass}>
             {savingPass ? 'Updating...' : 'Update Password'}

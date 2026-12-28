@@ -424,10 +424,6 @@ export default function ApplicationView({ user }) {
             <h2>{app.tracking_code} — {app.applicant_name}</h2>
             <div className="card-subtitle">
               {app.department}{app.position ? ` • ${app.position}` : ''}
-              {' '}&bull;{' '}
-              <Link to={`/portal?code=${encodeURIComponent(app.tracking_code)}`} target="_blank" className="no-print">
-                <strong>Applicant Upload Link ↗</strong>
-              </Link>
             </div>
           </div>
           <div className="action-row no-print">

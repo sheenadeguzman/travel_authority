@@ -969,7 +969,6 @@ export default function ApplicationView({ user }) {
                 </button>
               )
             )}
-            <Link to={`/portal?code=${encodeURIComponent(app.tracking_code)}`} target="_blank" className="btn btn-outline btn-sm">Applicant Upload Link ↗</Link>
           </div>
         </div>
 

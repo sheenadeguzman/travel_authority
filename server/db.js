@@ -107,7 +107,7 @@ export const DEFAULT_REQUIREMENTS = [
   ['ias_cover_letter', 'ias_submission', 'Documents to be Submitted to IAS (with Completed Form 15)', 'a.', 'Cover letter signed by the SUC President, VPAA, or IRO', 'Transmittal cover letter signed by authorized official.', null, true, false, 110],
   ['ias_form_15_annex_b', 'ias_submission', 'Documents to be Submitted to IAS (with Completed Form 15)', 'b.', 'Completed IAS Form 15 (Annex B)', 'Download / reference link:', 'https://bit.ly/IASForm15AnnexB', true, false, 120],
   ['ias_invitation_acceptance', 'ias_submission', 'Documents to be Submitted to IAS (with Completed Form 15)', 'c.', 'Invitation / Acceptance Letter', 'Copy of invitation or acceptance letter for IAS.', null, true, false, 130],
-  ['ias_organizer_profile', 'ias_submission', 'Documents to be Submitted to IAS (with Completed Form 15)', 'd.', 'Profile or background information of the organizer', 'Overview/profile of the host organization or organizer.', null, true, false, 140],
+  ['ias_organizer_profile', 'ias_submission', 'Documents to be Submitted to IAS (with Completed Form 15)', 'd.', 'Profile or background information of the organizers', 'Overview/profile of the host organization or organizers.', null, true, false, 140],
   ['ias_event_background', 'ias_submission', 'Documents to be Submitted to IAS (with Completed Form 15)', 'e.', 'Background Information of the International Conference / Meeting', 'Event details, scope, agenda, or program background.', null, true, false, 150],
 ];
 

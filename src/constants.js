@@ -48,7 +48,7 @@ export const REQUIREMENT_GROUPS = [
       { key: 'ias_cover_letter', code: 'a.', label: 'Cover letter signed by the SUC President, VPAA, or IRO', required: true, desc: 'Transmittal cover letter signed by authorized official.' },
       { key: 'ias_form_15_annex_b', code: 'b.', label: 'Completed IAS Form 15 (Annex B)', required: true, desc: 'Download / reference link:', link: 'https://bit.ly/IASForm15AnnexB' },
       { key: 'ias_invitation_acceptance', code: 'c.', label: 'Invitation / Acceptance Letter', required: true, desc: 'Copy of invitation or acceptance letter for IAS.' },
-      { key: 'ias_organizer_profile', code: 'd.', label: 'Profile or background information of the organizer', required: true, desc: 'Overview/profile of the host organization or organizer.' },
+      { key: 'ias_organizer_profile', code: 'd.', label: 'Profile or background information of the organizers', required: true, desc: 'Overview/profile of the host organization or organizers.' },
       { key: 'ias_event_background', code: 'e.', label: 'Background Information of the International Conference / Meeting', required: true, desc: 'Event details, scope, agenda, or program background.' },
     ],
   },

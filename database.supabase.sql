@@ -131,6 +131,9 @@ CREATE TABLE IF NOT EXISTS public.application_documents (
   doc_status VARCHAR(20) NOT NULL DEFAULT 'pending'
     CHECK (doc_status IN ('pending', 'verified', 'needs_revision')),
   review_note TEXT,
+  visible_acad BOOLEAN NOT NULL DEFAULT TRUE,
+  visible_ias BOOLEAN NOT NULL DEFAULT TRUE,
+  visible_bot BOOLEAN NOT NULL DEFAULT TRUE,
   uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

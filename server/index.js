@@ -1015,8 +1015,16 @@ app.get('/api/applications/:id', requireAuth, async (req, res) => {
     );
     if (!rows[0]) return res.status(404).json({ error: 'Application not found.' });
 
+    let docWhere = 'application_id = ?';
+    if (req.user.role === 'acad_council') {
+      docWhere += " AND (visible_acad = TRUE OR uploaded_by_type = 'acad_council')";
+    } else if (req.user.role === 'ias') {
+      docWhere += " AND (visible_ias = TRUE OR uploaded_by_type = 'ias')";
+    } else if (req.user.role === 'bot') {
+      docWhere += " AND (visible_bot = TRUE OR uploaded_by_type = 'bot')";
+    }
     const [documents] = await pool.query(
-      'SELECT * FROM application_documents WHERE application_id = ? ORDER BY uploaded_at DESC',
+      `SELECT * FROM application_documents WHERE ${docWhere} ORDER BY uploaded_at DESC`,
       [id]
     );
     const [logs] = await pool.query(
@@ -2041,6 +2049,25 @@ async function syncIeloStatus(appId) {
 }
 
 // Verify / request revision on a document (with optional review_note)
+// Update per-office document visibility (Admin & Staff)
+app.patch('/api/documents/:docId/visibility', requireAuth, requireRole('admin', 'staff'), async (req, res) => {
+  try {
+    const docId = Number(req.params.docId);
+    const { visible_acad, visible_ias, visible_bot } = req.body || {};
+    const fields = [];
+    const params = [];
+    if (visible_acad !== undefined) { fields.push('visible_acad = ?'); params.push(Boolean(visible_acad)); }
+    if (visible_ias !== undefined) { fields.push('visible_ias = ?'); params.push(Boolean(visible_ias)); }
+    if (visible_bot !== undefined) { fields.push('visible_bot = ?'); params.push(Boolean(visible_bot)); }
+    if (!fields.length) return res.status(400).json({ error: 'No visibility flags provided.' });
+    params.push(docId);
+    await pool.query(`UPDATE application_documents SET ${fields.join(', ')} WHERE id = ?`, params);
+    res.json({ message: 'Office visibility updated.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.patch('/api/documents/:docId', requireAuth, async (req, res) => {
   try {
     const docId = Number(req.params.docId);

@@ -312,6 +312,29 @@ export default function ApplicationView({ user }) {
     }
   }
 
+  async function toggleDocVisibility(doc, field) {
+    const nextVal = !Boolean(doc[field] ?? true);
+    setPayload((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        documents: prev.documents.map((d) =>
+          d.id === doc.id ? { ...d, [field]: nextVal } : d
+        ),
+      };
+    });
+    try {
+      await apiFetch(`/api/documents/${doc.id}/visibility`, {
+        method: 'PATCH',
+        body: { [field]: nextVal },
+      });
+      setFlash({ type: 'success', text: 'Office visibility updated.' });
+    } catch (err) {
+      setFlash({ type: 'error', text: err.message });
+      await load();
+    }
+  }
+
   function handleDeleteDocument(doc) {
     setConfirmModal({
       title: 'Delete Uploaded Document',
@@ -1035,6 +1058,29 @@ export default function ApplicationView({ user }) {
                         {doc.review_note && (
                           <div style={{ fontSize: 12, color: docVerified ? '#047857' : docNeedsRev ? '#c2410c' : 'var(--text)', marginTop: 2 }}>
                             <strong>Reviewer note:</strong> {doc.review_note}
+                          </div>
+                        )}
+                        {['admin', 'staff'].includes(user?.role) && (
+                          <div className="no-print" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 5, fontSize: 11.5, color: '#475569' }}>
+                            <span style={{ fontWeight: 700, color: '#64748b' }}>Visible to:</span>
+                            {[
+                              ['visible_acad', 'Acad Council'],
+                              ['visible_ias', 'IAS'],
+                              ['visible_bot', 'BOT'],
+                            ].map(([field, label]) => (
+                              <label
+                                key={field}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, margin: 0, cursor: 'pointer', fontWeight: 600 }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(doc[field] ?? true)}
+                                  onChange={() => toggleDocVisibility(doc, field)}
+                                  style={{ width: 13, height: 13, accentColor: 'var(--maroon)', cursor: 'pointer' }}
+                                />
+                                <span>{label}</span>
+                              </label>
+                            ))}
                           </div>
                         )}
                       </div>

@@ -37,7 +37,7 @@ export const REQUIREMENT_GROUPS = [
       { key: 'evaluation_form_15', code: 'f.', label: 'Evaluation form on the necessity of foreign travel (IAS Form 15)', required: true, desc: 'Completed evaluation form assessing necessity of travel.' },
       { key: 'certification_necessity', code: 'g.', label: 'Certification of the necessity of foreign travel', required: true, desc: 'Official certification of travel necessity.' },
       { key: 'ched_ias_legitimacy_endorsement', code: 'h.', label: 'Endorsement after result from the Letter of Legitimacy from CHED-IAS', required: true, desc: 'Endorsement issued after CHED-IAS legitimacy review.' },
-      { key: 'caf_budget_office', code: 'i.', label: 'Certification of Availability of Funds (from Budget Office)', required: true, desc: 'Budget Office certification confirming available funds.' },
+      { key: 'caf_budget_office', code: 'i.', label: 'Certification of Availability of Funds (from Budget Office)', required: true, desc: 'Budget Office certification confirming available funds. (Note: reflect the currency in Philippine Peso / PHP.)' },
     ],
   },
   {

@@ -1078,7 +1078,9 @@ export default function ApplicationView({ user }) {
             <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.webp,.gif" onChange={(e) => setUploadFile(e.target.files?.[0] || null)} required style={{ flex: '1 1 200px', minWidth: 0 }} />
             <button type="submit" disabled={busy} className="btn btn-primary btn-sm">Upload File</button>
           </form>
-          <div className="form-hint">Allowed: PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, TXT, PNG, JPG, JPEG, WEBP, GIF (max 10 MB).</div>
+          <div className="form-hint">
+            Allowed: PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, TXT, PNG, JPG, JPEG, WEBP, GIF (max 10 MB). <strong>If uploading a photo, please make sure it is clear, well-lit, and fully readable.</strong>
+          </div>
         </div>
       </div>
       )}

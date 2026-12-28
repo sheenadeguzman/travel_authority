@@ -237,6 +237,9 @@ export default function ApplicantPortal() {
             </div>
 
             <form onSubmit={handleUpload} style={{ marginBottom: 18, padding: 14, background: 'var(--surface-alt)', border: '1px solid var(--border)', borderRadius: 10 }}>
+              <div style={{ marginBottom: 10, padding: '8px 11px', borderRadius: 8, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 12, lineHeight: 1.45 }}>
+                <strong>Note:</strong> If you are uploading a photo, please make sure it is <strong>clear, well-lit, and fully readable</strong> (no blur or cut-off edges).
+              </div>
               <div className="form-grid">
                 <div className="form-group" style={{ marginBottom: 8 }}>
                   <label>Requirement Type *</label>

@@ -469,7 +469,7 @@ export default function ApplicationView({ user }) {
         <ApplicationFlowchart app={app} />
         <div className="legend-row no-print">
           <span><span className="legend-dot" style={{ background: '#059669' }} />Completed / Approved</span>
-          <span><span className="legend-dot" style={{ background: '#2563eb' }} />Current Stage / Pending</span>
+          <span><span className="legend-dot" style={{ background: 'var(--maroon, #6b0f1a)' }} />Current Stage / Pending</span>
           <span><span className="legend-dot" style={{ background: '#c2410c' }} />Returned for Revision</span>
           <span><span className="legend-dot" style={{ background: '#dc2626' }} />Disapproved</span>
           <span><span className="legend-dot" style={{ background: '#cbd5e1' }} />Upcoming</span>

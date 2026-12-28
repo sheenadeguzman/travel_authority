@@ -36,6 +36,7 @@ export default function ApplicationView({ user }) {
   const [letterNote, setLetterNote] = useState('');
   const [officeFile, setOfficeFile] = useState({ acad_council: null, ias: null, bot: null });
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [showForwardFilter, setShowForwardFilter] = useState(false);
   const [previewOfficeUrl, setPreviewOfficeUrl] = useState('');
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState('');
@@ -596,6 +597,66 @@ export default function ApplicationView({ user }) {
                 />
               </div>
             </div>
+            {['admin', 'staff'].includes(user?.role) && documents.filter((d) => d.requirement_key !== 'letter_update').length > 0 && (() => {
+              const reqDocs = documents.filter((d) => d.requirement_key !== 'letter_update');
+              const acadCount = reqDocs.filter((d) => Boolean(d.visible_acad ?? true)).length;
+              const iasCount = reqDocs.filter((d) => Boolean(d.visible_ias ?? true)).length;
+              const botCount = reqDocs.filter((d) => Boolean(d.visible_bot ?? true)).length;
+              return (
+                <div style={{ marginTop: 12, border: '1px solid var(--border)', borderRadius: 10, background: '#f8fafc', overflow: 'hidden' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '10px 14px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <strong style={{ fontSize: 12.5, color: 'var(--navy)' }}>Documents to Forward</strong>
+                      <span className="badge badge-gray" style={{ fontSize: 11 }}>Acad: {acadCount}/{reqDocs.length}</span>
+                      <span className="badge badge-gray" style={{ fontSize: 11 }}>IAS: {iasCount}/{reqDocs.length}</span>
+                      <span className="badge badge-gray" style={{ fontSize: 11 }}>BOT: {botCount}/{reqDocs.length}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => setShowForwardFilter((v) => !v)}
+                      style={{ fontSize: 11.5, padding: '5px 10px' }}
+                    >
+                      {showForwardFilter ? 'Hide Filter' : 'Filter Files'}
+                    </button>
+                  </div>
+                  {showForwardFilter && (
+                    <div style={{ borderTop: '1px solid var(--border)', background: '#fff', maxHeight: 280, overflowY: 'auto' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                        <thead>
+                          <tr style={{ background: '#f8fafc', borderBottom: '1px solid var(--border)', fontSize: 11, textTransform: 'uppercase', color: '#64748b' }}>
+                            <th style={{ textAlign: 'left', padding: '8px 12px' }}>Document</th>
+                            <th style={{ textAlign: 'center', padding: '8px 10px', width: 96 }}>Acad Council</th>
+                            <th style={{ textAlign: 'center', padding: '8px 10px', width: 70 }}>IAS</th>
+                            <th style={{ textAlign: 'center', padding: '8px 10px', width: 70 }}>BOT</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {reqDocs.map((doc) => (
+                            <tr key={doc.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                              <td style={{ padding: '8px 12px' }}>
+                                <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{doc.requirement_label}</div>
+                                <div className="muted" style={{ fontSize: 11 }}>{doc.original_filename}</div>
+                              </td>
+                              {['visible_acad', 'visible_ias', 'visible_bot'].map((field) => (
+                                <td key={field} style={{ textAlign: 'center', padding: '8px 10px' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(doc[field] ?? true)}
+                                    onChange={() => toggleDocVisibility(doc, field)}
+                                    style={{ width: 15, height: 15, accentColor: 'var(--maroon)', cursor: 'pointer' }}
+                                  />
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             <div
               style={{
                 display: 'flex',
@@ -1058,29 +1119,6 @@ export default function ApplicationView({ user }) {
                         {doc.review_note && (
                           <div style={{ fontSize: 12, color: docVerified ? '#047857' : docNeedsRev ? '#c2410c' : 'var(--text)', marginTop: 2 }}>
                             <strong>Reviewer note:</strong> {doc.review_note}
-                          </div>
-                        )}
-                        {['admin', 'staff'].includes(user?.role) && (
-                          <div className="no-print" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 5, fontSize: 11.5, color: '#475569' }}>
-                            <span style={{ fontWeight: 700, color: '#64748b' }}>Visible to:</span>
-                            {[
-                              ['visible_acad', 'Acad Council'],
-                              ['visible_ias', 'IAS'],
-                              ['visible_bot', 'BOT'],
-                            ].map(([field, label]) => (
-                              <label
-                                key={field}
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, margin: 0, cursor: 'pointer', fontWeight: 600 }}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={Boolean(doc[field] ?? true)}
-                                  onChange={() => toggleDocVisibility(doc, field)}
-                                  style={{ width: 13, height: 13, accentColor: 'var(--maroon)', cursor: 'pointer' }}
-                                />
-                                <span>{label}</span>
-                              </label>
-                            ))}
                           </div>
                         )}
                       </div>

@@ -577,25 +577,41 @@ export default function ApplicationView({ user }) {
                 />
               </div>
             </div>
-            <div className="form-group">
-              <label>IELO Forwarding Remarks</label>
-              <input type="text" value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="e.g., Complete requirements checked and forwarded to both offices" />
-            </div>
-            <div className="action-row">
-              <button
-                type="button"
-                disabled={busy || !allUploaded}
-                className="btn btn-primary"
-                onClick={() => runAction({
-                  action: 'forward_parallel',
-                  remarks,
-                })}
-              >
-                Forward Requirements to BOTH Acad Council &amp; IAS →
-              </button>
-              <button type="button" disabled={busy} className="btn btn-outline" onClick={() => runAction({ action: 'request_reqs_again', remarks })}>
-                Send Reminder to Applicant
-              </button>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-end',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 12,
+                marginTop: 14,
+              }}
+            >
+              <div className="form-group" style={{ flex: '1 1 320px', marginBottom: 0 }}>
+                <label>IELO Forwarding Remarks</label>
+                <input
+                  type="text"
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  placeholder="e.g., Complete requirements checked and forwarded to both offices"
+                />
+              </div>
+              <div className="action-row" style={{ flexShrink: 0, flexWrap: 'wrap', gap: 8 }}>
+                <button type="button" disabled={busy} className="btn btn-outline" onClick={() => runAction({ action: 'request_reqs_again', remarks })}>
+                  Send Reminder to Applicant
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !allUploaded}
+                  className="btn btn-primary"
+                  onClick={() => runAction({
+                    action: 'forward_parallel',
+                    remarks,
+                  })}
+                >
+                  Forward to Acad Council &amp; IAS →
+                </button>
+              </div>
             </div>
           </>
         ) : stage === 'parallel_review' ? (

@@ -45,7 +45,7 @@ export const REQUIREMENT_GROUPS = [
     title: 'Documents to be Submitted to IAS (with Completed Form 15)',
     subtitle: 'After completing the assessment requirements above, submit the following to IAS.',
     items: [
-      { key: 'ias_cover_letter', code: 'a.', label: 'Cover letter signed by the SUC President, VPAA, or IELO', required: true, desc: 'Transmittal cover letter signed by authorized official.' },
+      { key: 'ias_cover_letter', code: 'a.', label: 'Cover letter signed by the SUC President, VPAA, or IRO', required: true, desc: 'Transmittal cover letter signed by authorized official.' },
       { key: 'ias_form_15_annex_b', code: 'b.', label: 'Completed IAS Form 15 (Annex B)', required: true, desc: 'Download / reference link:', link: 'https://bit.ly/IASForm15AnnexB' },
       { key: 'ias_invitation_acceptance', code: 'c.', label: 'Invitation / Acceptance Letter', required: true, desc: 'Copy of invitation or acceptance letter for IAS.' },
       { key: 'ias_organizer_profile', code: 'd.', label: 'Profile or background information of the organizer', required: true, desc: 'Overview/profile of the host organization or organizer.' },

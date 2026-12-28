@@ -577,16 +577,6 @@ export default function ApplicationView({ user }) {
                 />
               </div>
             </div>
-            <div className="form-grid">
-              <div className="form-group">
-                <label>Academic Council Transmittal Ref # (optional)</label>
-                <input type="text" value={acadRef} onChange={(e) => setAcadRef(e.target.value)} placeholder="e.g., AC-2026-112" />
-              </div>
-              <div className="form-group">
-                <label>IAS Transmittal Ref # (optional)</label>
-                <input type="text" value={iasRef} onChange={(e) => setIasRef(e.target.value)} placeholder="e.g., IAS-2026-094" />
-              </div>
-            </div>
             <div className="form-group">
               <label>IELO Forwarding Remarks</label>
               <input type="text" value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="e.g., Complete requirements checked and forwarded to both offices" />
@@ -599,8 +589,6 @@ export default function ApplicationView({ user }) {
                 onClick={() => runAction({
                   action: 'forward_parallel',
                   remarks,
-                  acad_reference_no: acadRef,
-                  ias_reference_no: iasRef,
                 })}
               >
                 Forward Requirements to BOTH Acad Council &amp; IAS →

@@ -313,6 +313,22 @@ export default function ApplicationView({ user }) {
     }
   }
 
+  async function applyVisibilityPreset(preset) {
+    setBusy(true);
+    try {
+      const res = await apiFetch(`/api/applications/${id}/documents/visibility-preset`, {
+        method: 'POST',
+        body: { preset },
+      });
+      await load();
+      setFlash({ type: 'success', text: res.message || 'Visibility updated.' });
+    } catch (err) {
+      setFlash({ type: 'error', text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function toggleDocVisibility(doc, field) {
     const nextVal = !Boolean(doc[field] ?? true);
     setPayload((prev) => {
@@ -611,14 +627,35 @@ export default function ApplicationView({ user }) {
                       <span className="badge badge-gray" style={{ fontSize: 11 }}>IAS: {iasCount}/{reqDocs.length}</span>
                       <span className="badge badge-gray" style={{ fontSize: 11 }}>BOT: {botCount}/{reqDocs.length}</span>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={() => setShowForwardFilter((v) => !v)}
-                      style={{ fontSize: 11.5, padding: '5px 10px' }}
-                    >
-                      {showForwardFilter ? 'Hide Filter' : 'Filter Files'}
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="btn btn-outline btn-sm"
+                        onClick={() => applyVisibilityPreset('by_group')}
+                        title="Acad: Assessment Reqs, IAS: IAS Submission, BOT: All"
+                        style={{ fontSize: 11.5, padding: '5px 10px' }}
+                      >
+                        By Group
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="btn btn-outline btn-sm"
+                        onClick={() => applyVisibilityPreset('all')}
+                        style={{ fontSize: 11.5, padding: '5px 10px' }}
+                      >
+                        Share All
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => setShowForwardFilter((v) => !v)}
+                        style={{ fontSize: 11.5, padding: '5px 10px' }}
+                      >
+                        {showForwardFilter ? 'Hide Filter' : 'Filter Files'}
+                      </button>
+                    </div>
                   </div>
                   {showForwardFilter && (
                     <div style={{ borderTop: '1px solid var(--border)', background: '#fff', maxHeight: 280, overflowY: 'auto' }}>

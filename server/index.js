@@ -2049,6 +2049,37 @@ async function syncIeloStatus(appId) {
 }
 
 // Verify / request revision on a document (with optional review_note)
+// Bulk preset for per-office document visibility (Admin & Staff)
+app.post('/api/applications/:id/documents/visibility-preset', requireAuth, requireRole('admin', 'staff'), async (req, res) => {
+  try {
+    const appId = Number(req.params.id);
+    const preset = String(req.body?.preset || '');
+    if (preset === 'all') {
+      await pool.query(
+        `UPDATE application_documents
+         SET visible_acad = TRUE, visible_ias = TRUE, visible_bot = TRUE
+         WHERE application_id = ? AND requirement_key <> 'letter_update'`,
+        [appId]
+      );
+      return res.json({ message: 'All documents shared with Acad Council, IAS, and BOT.' });
+    }
+    if (preset === 'by_group') {
+      await pool.query(
+        `UPDATE application_documents d
+         SET visible_acad = COALESCE((SELECT r.group_id = 'general' FROM requirement_items r WHERE r.item_key = d.requirement_key LIMIT 1), TRUE),
+             visible_ias = COALESCE((SELECT r.group_id = 'ias_submission' FROM requirement_items r WHERE r.item_key = d.requirement_key LIMIT 1), TRUE),
+             visible_bot = TRUE
+         WHERE d.application_id = ? AND d.requirement_key <> 'letter_update'`,
+        [appId]
+      );
+      return res.json({ message: 'Applied default visibility by group (Acad: Assessment, IAS: IAS Submission, BOT: All).' });
+    }
+    return res.status(400).json({ error: 'Invalid preset.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Update per-office document visibility (Admin & Staff)
 app.patch('/api/documents/:docId/visibility', requireAuth, requireRole('admin', 'staff'), async (req, res) => {
   try {

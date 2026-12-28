@@ -29,12 +29,12 @@ export const REQUIREMENT_GROUPS = [
     subtitle: 'For interested faculty member and/or College President and Officials for foreign travel.',
     items: [
       { key: 'invitation_letter', code: 'c.', label: 'Invitation letter', required: true, desc: 'Official invitation letter for the foreign travel.' },
-      { key: 'request_letter', code: 'd.', label: 'Request letter (Faculty/researcher to the University President)', required: true, desc: 'Formal request letter addressed to the University President.' },
+      { key: 'request_letter', code: 'd.', label: 'Request letter (Faculty/researcher to the College President)', required: true, desc: 'Formal request letter addressed to the College President.' },
       { key: 'invitation_marginal_note', code: 'b-1.', label: 'Invitation letter (with marginal note)', required: true, indent: true, desc: 'Attachment to the request letter.' },
       { key: 're_entry_plan', code: 'b-2.', label: 'Re-Entry Plan', required: true, indent: true, desc: 'Attachment to the request letter.' },
       { key: 'itinerary_of_travel', code: 'b-3.', label: 'Itinerary of Travel', required: true, indent: true, desc: 'Attachment to the request letter.' },
       { key: 'supervisor_endorsement', code: 'e.', label: 'Endorsement from Authorized Personnel or Director or Immediate Supervisor', required: true, desc: 'Signed endorsement recommending the foreign travel.' },
-      { key: 'evaluation_form_15', code: 'f.', label: 'Evaluation from on the necessity of foreign travel (IAS Form 15)', required: true, desc: 'Completed evaluation from assessing necessity of travel.' },
+      { key: 'evaluation_form_15', code: 'f.', label: 'Evaluation form on the necessity of foreign travel (IAS Form 15)', required: true, desc: 'Completed evaluation form assessing necessity of travel.' },
       { key: 'certification_necessity', code: 'g.', label: 'Certification of the necessity of foreign travel', required: true, desc: 'Official certification of travel necessity.' },
       { key: 'ched_ias_legitimacy_endorsement', code: 'h.', label: 'Endorsement after result from the Letter of Legitimacy from CHED-IAS', required: true, desc: 'Endorsement issued after CHED-IAS legitimacy review.' },
       { key: 'caf_budget_office', code: 'i.', label: 'Certification of Availability of Funds (from Budget Office)', required: true, desc: 'Budget Office certification confirming available funds.' },
@@ -45,7 +45,7 @@ export const REQUIREMENT_GROUPS = [
     title: 'Documents to be Submitted to IAS (with Completed Form 15)',
     subtitle: 'After completing the assessment requirements above, submit the following to IAS.',
     items: [
-      { key: 'ias_cover_letter', code: 'a.', label: 'Cover letter signed by the SUC President, VPAA, or IRO', required: true, desc: 'Transmittal cover letter signed by authorized official.' },
+      { key: 'ias_cover_letter', code: 'a.', label: 'Cover letter signed by the SUC President, VPAA, or IELO', required: true, desc: 'Transmittal cover letter signed by authorized official.' },
       { key: 'ias_form_15_annex_b', code: 'b.', label: 'Completed IAS Form 15 (Annex B)', required: true, desc: 'Download / reference link:', link: 'https://bit.ly/IASForm15AnnexB' },
       { key: 'ias_invitation_acceptance', code: 'c.', label: 'Invitation / Acceptance Letter', required: true, desc: 'Copy of invitation or acceptance letter for IAS.' },
       { key: 'ias_organizer_profile', code: 'd.', label: 'Profile or background information of the organizer', required: true, desc: 'Overview/profile of the host organization or organizer.' },

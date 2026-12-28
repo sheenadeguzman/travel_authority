@@ -11,7 +11,7 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { pool, ensureSeedData } from './db.js';
-import { sendNotificationEmail, portalUrlFor, loginUrl } from './mailer.js';
+import { sendNotificationEmail, portalUrlFor, loginUrl, appBaseUrl } from './mailer.js';
 import {
   buildUniqueObjectPath,
   createSignedUploadUrl,
@@ -1129,7 +1129,53 @@ app.post('/api/applications/:id/action', requireAuth, async (req, res) => {
 
     const note = String(remarks).trim() || null;
     const portalLink = portalUrlFor(current.tracking_code);
+    const appLink = `${appBaseUrl()}/applications/${current.id}`;
     let message = 'Updated.';
+
+    const notifyOfficeRole = async (targetRole, officeTitle) => {
+      try {
+        const [officeUsers] = await pool.query(
+          "SELECT full_name, email FROM users WHERE role = ? AND is_active = TRUE AND email IS NOT NULL AND email <> ''",
+          [targetRole]
+        );
+        if (!officeUsers.length) return;
+        const subject = `[${current.tracking_code}] Action Required: Forwarded to ${officeTitle}`;
+        await Promise.allSettled(
+          officeUsers.map((u) => {
+            const text =
+              `Hello ${u.full_name},\n\n` +
+              `A Foreign Travel Authority application has been forwarded to ${officeTitle} for your review.\n\n` +
+              `Tracking No.: ${current.tracking_code}\n` +
+              `Applicant: ${current.applicant_name}\n` +
+              `Destination: ${current.destination}\n` +
+              (note ? `Remarks: ${note}\n` : '') +
+              `\nOpen application: ${appLink}\n\n` +
+              `— BSC Office of Internationalization and External Linkages (IELO)`;
+            const html = `
+              <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 580px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+                <div style="background: #6b0f1a; color: #ffffff; padding: 14px 20px; border-bottom: 3px solid #d4af37;">
+                  <div style="font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .85;">Batanes State College &bull; IELO</div>
+                  <div style="font-size: 16px; font-weight: 700; margin-top: 2px;">Forwarded to ${escapeHtml(officeTitle)}</div>
+                </div>
+                <div style="padding: 20px; line-height: 1.55;">
+                  <p style="margin: 0 0 12px;">Hello <strong>${escapeHtml(u.full_name)}</strong>,</p>
+                  <p style="margin: 0 0 14px;">A Foreign Travel Authority application has been forwarded to <strong>${escapeHtml(officeTitle)}</strong> for your review and action.</p>
+                  <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #6b0f1a; border-radius: 8px; padding: 12px 14px; font-size: 13px; margin-bottom: 16px;">
+                    <div><strong>Tracking No.:</strong> ${escapeHtml(current.tracking_code)}</div>
+                    <div><strong>Applicant:</strong> ${escapeHtml(current.applicant_name)}</div>
+                    <div><strong>Destination:</strong> ${escapeHtml(current.destination)}</div>
+                    ${note ? `<div><strong>Remarks:</strong> ${escapeHtml(note)}</div>` : ''}
+                  </div>
+                  <p style="margin: 0;"><a href="${appLink}" style="display: inline-block; background: #6b0f1a; color: #ffffff; text-decoration: none; padding: 9px 16px; border-radius: 7px; font-weight: 700; font-size: 13px;">Open Application →</a></p>
+                </div>
+              </div>`;
+            return sendNotificationEmail({ to: u.email, subject, text, html });
+          })
+        );
+      } catch (notifyErr) {
+        console.error(`[OFFICE NOTIFY ERROR] ${targetRole}:`, notifyErr.message);
+      }
+    };
 
     // Office reviewer roles may only perform decisions for their own stage/office
     if (req.user.role === 'csdb') {
@@ -1163,6 +1209,7 @@ app.post('/api/applications/:id/action', requireAuth, async (req, res) => {
       case 'to_csdb':
         await pool.query("UPDATE applications SET current_stage = 'csdb', overall_status = 'in_progress', letter_approved_at = COALESCE(letter_approved_at, NOW()), stage_entered_at = NOW() WHERE id = ?", [id]);
         await addLog(id, req.user, 'csdb', 'Letter Approved & Endorsed to CSDB', note);
+        await notifyOfficeRole('csdb', 'CSDB');
         message = 'Letter approved and endorsed to CSDB.';
         break;
       case 'return_revision':
@@ -1246,6 +1293,10 @@ app.post('/api/applications/:id/action', requireAuth, async (req, res) => {
           text: `Hello ${current.applicant_name},\n\nYour verified travel requirements (${current.destination}) have been forwarded to both the Academic Council and IAS for parallel review.\n\nTrack progress: ${portalLink}`,
           html: `<p>Hello <strong>${current.applicant_name}</strong>,</p><p>Your verified travel requirements (<strong>${current.destination}</strong>) have been forwarded to both the <strong>Academic Council</strong> and <strong>IAS</strong> for parallel review.</p><p><a href="${portalLink}">Track progress on Applicant Portal →</a></p>`,
         });
+        await Promise.allSettled([
+          notifyOfficeRole('acad_council', 'Academic Council'),
+          notifyOfficeRole('ias', 'IAS'),
+        ]);
         message = 'Forwarded separately to both Academic Council and IAS.';
         break;
       }
@@ -1310,6 +1361,7 @@ app.post('/api/applications/:id/action', requireAuth, async (req, res) => {
             text: `Hello ${current.applicant_name},\n\nGood news! Both the Academic Council and IAS approved your travel request (${current.destination}). It is now advancing to the Board of Trustees (BOT).\n\nTrack progress: ${portalLink}`,
             html: `<p>Hello <strong>${current.applicant_name}</strong>,</p><p>Both the <strong>Academic Council</strong> and <strong>IAS</strong> have approved your travel request (<strong>${current.destination}</strong>). It is now advancing to the <strong>Board of Trustees (BOT)</strong>.</p><p><a href="${portalLink}">Track progress on Applicant Portal →</a></p>`,
           });
+          await notifyOfficeRole('bot', 'Board of Trustees (BOT)');
           message = 'Both Academic Council and IAS approved! Application moved to BOT.';
         } else {
           const waiting = target === 'acad_council' ? 'IAS' : 'Academic Council';

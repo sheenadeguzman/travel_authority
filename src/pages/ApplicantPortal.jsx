@@ -48,6 +48,34 @@ export default function ApplicantPortal() {
     if (urlCode) setCodeInput(urlCode);
   }, [urlCode]);
 
+  async function handleLoiUpload(e) {
+    e.preventDefault();
+    if (!file || !data || !verifiedEmail) return;
+    const encodedCode = encodeURIComponent(data.application.tracking_code);
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await uploadDocumentSmart({
+        urlInit: `/api/portal/${encodedCode}/upload-url`,
+        urlConfirm: `/api/portal/${encodedCode}/upload/confirm`,
+        urlFallback: `/api/portal/${encodedCode}/upload`,
+        file,
+        meta: {
+          requirement_key: 'letter_update',
+          email: verifiedEmail,
+        },
+      });
+      setMsg({ type: 'success', text: res.message || 'Letter of Intent / Application Letter uploaded!' });
+      setFile(null);
+      e.target.reset();
+      await fetchPortal(data.application.tracking_code, verifiedEmail);
+    } catch (err) {
+      setMsg({ type: 'error', text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleUpload(e) {
     e.preventDefault();
     if (!file || !data || !verifiedEmail) return;
@@ -198,9 +226,31 @@ export default function ApplicantPortal() {
                 )}
                 <ApplicationFlowchart app={app} />
                 {!canUploadRequirements && (
-                  <div className="alert alert-info" style={{ marginTop: 12, marginBottom: 4 }}>
-                    Requirements upload will be available once <strong>CSDB approves</strong> your application and it moves to <strong>IELO (Step 4)</strong>.
-                  </div>
+                  <>
+                    <div className="alert alert-info" style={{ marginTop: 12, marginBottom: 12 }}>
+                      Please upload your <strong>Letter of Intent / Application Letter</strong> below to begin <strong>LOI Review &amp; CSDB endorsement</strong>. The full requirements checklist will unlock once <strong>CSDB approves</strong> your application (Step 4 — IELO).
+                    </div>
+                    {app.overall_status !== 'disapproved' && (
+                      <form onSubmit={handleLoiUpload} style={{ marginBottom: 14, padding: 14, background: 'var(--surface-alt)', border: '1px solid var(--border)', borderRadius: 10 }}>
+                        <h3 style={{ margin: '0 0 6px', fontSize: 14, color: 'var(--navy)' }}>Upload Letter of Intent / Application Letter</h3>
+                        <div style={{ marginBottom: 10, padding: '8px 11px', borderRadius: 8, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 12, lineHeight: 1.45 }}>
+                          <strong>Note:</strong> Accepted formats: PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, TXT, PNG, JPG, JPEG, WEBP, GIF (max 10 MB). If uploading a photo, please make sure it is <strong>clear, well-lit, and fully readable</strong>.
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                          <input
+                            type="file"
+                            accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.webp,.gif"
+                            onChange={(e) => setFile(e.target.files?.[0] || null)}
+                            required
+                            style={{ flex: '1 1 220px', minWidth: 0 }}
+                          />
+                          <button type="submit" disabled={busy} className="btn btn-primary btn-sm">
+                            {busy ? 'Uploading...' : 'Upload Letter'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </>
                 )}
                 {letterUpdates.length > 0 && (
                   <div style={{ marginTop: 16, borderTop: '1px solid var(--border)', paddingTop: 14 }}>

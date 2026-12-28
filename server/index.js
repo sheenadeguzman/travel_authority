@@ -988,13 +988,43 @@ app.post('/api/applications', requireAuth, async (req, res) => {
 
     await addLog(result.insertId, req.user, stage, 'Application Created', `Encoded with tracking code ${trackingCode}.`);
 
-    // Send automatic email with Tracking # if applicant_email was provided
+    // Send automatic email with Tracking # and LOI upload instructions
     const portalLink = portalUrlFor(trackingCode);
     await sendNotificationEmail({
       to: applicant_email?.trim() || null,
-      subject: `[${trackingCode}] Foreign Travel Application Received`,
-      text: `Hello ${applicant_name.trim()},\n\nYour foreign travel assessment application (${destination.trim()}) has been encoded.\n\nYour Tracking Code: ${trackingCode}\nTrack status & upload requirements here: ${portalLink}\n\nPlease keep this tracking code for reference.\n\n— Office of Internationalization and External Linkages, Batanes State College`,
-      html: `<p>Hello <strong>${applicant_name.trim()}</strong>,</p><p>Your foreign travel assessment application for <strong>${destination.trim()}</strong> has been created.</p><p><strong>Your Tracking Code:</strong> <span style="font-size:16px;color:#6b0f1a;"><strong>${trackingCode}</strong></span></p><p>You can track your application progress and upload required documents anytime here:<br><a href="${portalLink}">${portalLink}</a></p><p style="color:#64748b;font-size:12px;">Office of Internationalization and External Linkages, Batanes State College</p>`,
+      subject: `[${trackingCode}] Foreign Travel Application Created — Action Required`,
+      text:
+        `Dear ${applicant_name.trim()},\n\n` +
+        `Greetings from the Office of Internationalization and External Linkages (IELO), Batanes State College.\n\n` +
+        `Your Foreign Travel Authority application for ${destination.trim()} has been created in the system.\n\n` +
+        `HOW TO START COMPLIANCE:\n` +
+        `1. Open the Applicant Portal: ${portalLink}\n` +
+        `2. Enter your Tracking Code: ${trackingCode}\n` +
+        `3. Enter your Registered Email: ${applicant_email?.trim()}\n` +
+        `4. Click "Verify & Check Status"\n` +
+        `5. Upload your Letter of Intent / Application Letter to begin LOI Review & CSDB endorsement.\n\n` +
+        `Accepted formats: PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, TXT, PNG, JPG, JPEG, WEBP, GIF (max 10 MB).\n` +
+        `Note: If uploading a photo, please make sure it is clear, well-lit, and fully readable.\n\n` +
+        `Respectfully,\nOffice of Internationalization and External Linkages (IELO)\nBatanes State College`,
+      html: `
+        <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 580px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+          <div style="background: #6b0f1a; color: #ffffff; padding: 14px 20px; border-bottom: 3px solid #d4af37;">
+            <div style="font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .85;">Batanes State College &bull; IELO</div>
+            <div style="font-size: 16px; font-weight: 700; margin-top: 2px;">Foreign Travel Application Created</div>
+          </div>
+          <div style="padding: 20px; line-height: 1.55;">
+            <p style="margin: 0 0 12px;">Dear <strong>${escapeHtml(applicant_name.trim())}</strong>,</p>
+            <p style="margin: 0 0 14px;">Your Foreign Travel Authority application for <strong>${escapeHtml(destination.trim())}</strong> has been created. You may now start complying with your initial requirement.</p>
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #6b0f1a; border-radius: 8px; padding: 12px 14px; font-size: 13.5px; margin-bottom: 16px;">
+              <div><strong>Tracking Code:</strong> <strong>${escapeHtml(trackingCode)}</strong></div>
+              <div><strong>Registered Email:</strong> <strong>${escapeHtml(applicant_email?.trim() || '')}</strong></div>
+            </div>
+            <p style="margin: 0 0 10px;"><strong>Next Step:</strong> Please open the Applicant Portal below, verify your application, and upload your <strong>Letter of Intent / Application Letter</strong> to start the LOI Review and CSDB endorsement.</p>
+            <p style="margin: 0 0 16px;"><a href="${portalLink}" style="display: inline-block; background: #6b0f1a; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 7px; font-weight: 700; font-size: 13px;">Open Applicant Portal →</a></p>
+            <p style="margin: 0; font-size: 12px; color: #64748b;">Accepted formats: PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, TXT, PNG, JPG, JPEG, WEBP, GIF (max 10 MB). If uploading a photo, please make sure it is clear, well-lit, and fully readable.</p>
+          </div>
+        </div>
+      `,
     });
 
     res.status(201).json({ id: result.insertId, tracking_code: trackingCode });
@@ -2374,7 +2404,7 @@ app.post('/api/portal/:code/upload/confirm', portalLimiter, async (req, res) => 
       return res.status(403).json({ error: 'Verification failed. Tracking code and registered email do not match.' });
     }
 
-    const label = await getRequirementLabel(reqKey);
+    const label = reqKey === 'letter_update' ? 'Letter of Intent / Application Letter' : await getRequirementLabel(reqKey);
     await pool.query(
       `INSERT INTO application_documents (application_id, requirement_key, requirement_label, original_filename, stored_filename, file_size, mime_type, uploaded_by_type)
        VALUES (?,?,?,?,?,?,?,'applicant')`,
@@ -2401,7 +2431,7 @@ app.post('/api/portal/:code/upload', portalLimiter, upload.single('document'), a
       return res.status(403).json({ error: 'Verification failed. Tracking code and registered email do not match.' });
     }
 
-    const label = await getRequirementLabel(reqKey);
+    const label = reqKey === 'letter_update' ? 'Letter of Intent / Application Letter' : await getRequirementLabel(reqKey);
     const storedRel = await storeUploadedFile(current, reqKey, req.file);
     await pool.query(
       `INSERT INTO application_documents (application_id, requirement_key, requirement_label, original_filename, stored_filename, file_size, mime_type, uploaded_by_type)

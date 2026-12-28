@@ -1681,14 +1681,14 @@ app.post('/api/messages/send-users', requireAuth, requireRole('admin', 'staff'),
     if (rows.length === 0) return res.status(404).json({ error: 'No matching active users found.' });
 
     const roleLabel = (r) =>
-      ({
-        admin: 'Administrator',
-        staff: 'IELO Staff',
-        csdb: 'CSDB Reviewer',
-        acad_council: 'Academic Council Reviewer',
-        ias: 'IAS Reviewer',
-        bot: 'BOT Reviewer',
-      }[r] || String(r || '').toUpperCase());
+    ({
+      admin: 'Administrator',
+      staff: 'IELO Staff',
+      csdb: 'CSDB Reviewer',
+      acad_council: 'Academic Council Reviewer',
+      ias: 'IAS Reviewer',
+      bot: 'BOT Reviewer',
+    }[r] || String(r || '').toUpperCase());
 
     const systemLoginUrl = loginUrl();
     const includesTempPassword = /\{temp_password\}/i.test(messageTpl) || /\{temp_password\}/i.test(subjectTpl);
@@ -2443,6 +2443,87 @@ app.post('/api/portal/:code/upload', portalLimiter, upload.single('document'), a
     res.status(201).json({ message: 'Requirement uploaded successfully!' });
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+});
+
+// Portal document preview (secured by Tracking Code + Registered Email)
+app.get('/api/portal/:code/documents/:docId/preview', portalLimiter, async (req, res) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    const email = String(req.query.email || '').trim().toLowerCase();
+    const docId = Number(req.params.docId);
+
+    const [apps] = await pool.query('SELECT id, applicant_email FROM applications WHERE tracking_code = ? LIMIT 1', [code]);
+    const appRow = apps[0];
+    if (!appRow || !email || !appRow.applicant_email || String(appRow.applicant_email).trim().toLowerCase() !== email) {
+      return res.status(403).json({ error: 'Verification failed.' });
+    }
+
+    const [docs] = await pool.query(
+      'SELECT id, original_filename, stored_filename, mime_type FROM application_documents WHERE id = ? AND application_id = ? LIMIT 1',
+      [docId, appRow.id]
+    );
+    if (!docs[0]) return res.status(404).json({ error: 'Document not found.' });
+
+    if (req.query.mode === 'url') {
+      const signedUrl = await createSignedReadUrl(docs[0].stored_filename, 300);
+      return res.json({ url: signedUrl || null });
+    }
+
+    const fileBuffer = await downloadDocumentBuffer(docs[0].stored_filename);
+    if (!fileBuffer) return res.status(404).json({ error: 'Stored file missing.' });
+
+    const filename = path.basename(docs[0].stored_filename);
+    if (docs[0].mime_type) res.setHeader('Content-Type', docs[0].mime_type);
+    res.setHeader('Content-Disposition', `inline; filename="${filename.replace(/"/g, '')}"`);
+    return res.send(fileBuffer);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Portal document delete (applicant can delete ONLY their own unverified uploads)
+app.delete('/api/portal/:code/documents/:docId', portalLimiter, async (req, res) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    const email = String(req.body?.email || req.query.email || '').trim().toLowerCase();
+    const docId = Number(req.params.docId);
+
+    const [apps] = await pool.query('SELECT id, applicant_name, applicant_email, current_stage FROM applications WHERE tracking_code = ? LIMIT 1', [code]);
+    const appRow = apps[0];
+    if (!appRow || !email || !appRow.applicant_email || String(appRow.applicant_email).trim().toLowerCase() !== email) {
+      return res.status(403).json({ error: 'Verification failed. Tracking code and registered email do not match.' });
+    }
+
+    const [docs] = await pool.query(
+      'SELECT * FROM application_documents WHERE id = ? AND application_id = ? LIMIT 1',
+      [docId, appRow.id]
+    );
+    const doc = docs[0];
+    if (!doc) return res.status(404).json({ error: 'Document not found.' });
+    if (doc.uploaded_by_type !== 'applicant') {
+      return res.status(403).json({ error: 'You can only delete files that you uploaded yourself.' });
+    }
+    if (doc.doc_status === 'verified') {
+      return res.status(400).json({ error: 'Verified documents can no longer be deleted.' });
+    }
+
+    await removeDocuments([doc.stored_filename]);
+    await pool.query('DELETE FROM application_documents WHERE id = ?', [doc.id]);
+    await addLog(
+      appRow.id,
+      null,
+      appRow.current_stage,
+      'Applicant Deleted Document',
+      `Removed "${doc.original_filename}" (${doc.requirement_label}).`,
+      appRow.applicant_name
+    );
+    if (doc.requirement_key !== 'letter_update') {
+      await syncIeloStatus(appRow.id);
+    }
+    res.json({ message: 'Document deleted successfully.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 

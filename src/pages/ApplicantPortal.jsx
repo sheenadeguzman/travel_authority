@@ -24,6 +24,60 @@ export default function ApplicantPortal() {
   const [activeTab, setActiveTab] = useState('overview');
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState(null);
+  const [previewOfficeUrl, setPreviewOfficeUrl] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+
+  const isImageDoc = (doc) => /\.(png|jpe?g|webp|gif)$/i.test(doc?.original_filename || '') || (doc?.mime_type || '').startsWith('image/');
+  const isOfficeDoc = (doc) => /\.(docx?|xlsx?|pptx?)$/i.test(doc?.original_filename || '');
+
+  const portalPreviewUrl = (docId) =>
+    `/api/portal/${encodeURIComponent(data?.application?.tracking_code || '')}/documents/${docId}/preview?email=${encodeURIComponent(verifiedEmail)}`;
+
+  async function openPreview(doc) {
+    setPreviewError('');
+    setPreviewOfficeUrl('');
+    setPreviewDoc(doc);
+    if (isOfficeDoc(doc)) {
+      setPreviewLoading(true);
+      try {
+        const res = await apiFetch(`${portalPreviewUrl(doc.id)}&mode=url`);
+        if (res?.url) {
+          setPreviewOfficeUrl(`https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(res.url)}`);
+        } else {
+          setPreviewError('Office preview is unavailable right now.');
+        }
+      } catch (err) {
+        setPreviewError(err.message || 'Could not load preview.');
+      } finally {
+        setPreviewLoading(false);
+      }
+    } else {
+      setPreviewLoading(false);
+    }
+  }
+
+  async function confirmDeleteDoc() {
+    if (!deleteTarget || !data || !verifiedEmail) return;
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await apiFetch(
+        `/api/portal/${encodeURIComponent(data.application.tracking_code)}/documents/${target.id}?email=${encodeURIComponent(verifiedEmail)}`,
+        { method: 'DELETE', body: { email: verifiedEmail } }
+      );
+      setMsg({ type: 'success', text: res.message || 'Document deleted.' });
+      await fetchPortal(data.application.tracking_code, verifiedEmail);
+    } catch (err) {
+      setMsg({ type: 'error', text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const fetchPortal = useCallback(async (code, email) => {
     if (!code || !email) return;
@@ -261,10 +315,14 @@ export default function ApplicantPortal() {
                 {letterUpdates.length > 0 && (
                   <div style={{ marginTop: 16, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
                     <h3 style={{ margin: '0 0 8px', fontSize: 13.5, color: 'var(--navy)' }}>Letter &amp; Decision Updates from Office</h3>
-                    {letterUpdates.map((doc) => (
+                    {letterUpdates.map((doc) => {
+                      const canDelete = doc.uploaded_by_type === 'applicant' && doc.doc_status !== 'verified';
+                      return (
                       <div key={doc.id} className="req-file-row">
                         <div>
-                          <strong>{doc.original_filename}</strong>
+                          <button type="button" className="file-preview-link" onClick={() => openPreview(doc)}>
+                            <strong>{doc.original_filename}</strong>
+                          </button>
                           <span className="muted"> ({formatBytes(doc.file_size)} &bull; by {String(doc.uploaded_by_type || '').toUpperCase()} &bull; {formatDateTime(doc.uploaded_at)})</span>
                           {doc.review_note && (
                             <div style={{ fontSize: 12, color: 'var(--text)', marginTop: 2 }}>
@@ -272,11 +330,18 @@ export default function ApplicantPortal() {
                             </div>
                           )}
                         </div>
-                        <span className={`badge ${doc.doc_status === 'verified' ? 'badge-green' : doc.doc_status === 'needs_revision' ? 'badge-orange' : 'badge-gray'}`}>
-                          {doc.doc_status === 'verified' ? 'Approved Letter' : doc.doc_status === 'needs_revision' ? 'Needs Revision' : 'Update'}
-                        </span>
+                        <div className="action-row">
+                          <span className={`badge ${doc.doc_status === 'verified' ? 'badge-green' : doc.doc_status === 'needs_revision' ? 'badge-orange' : 'badge-gray'}`}>
+                            {doc.doc_status === 'verified' ? 'Approved Letter' : doc.doc_status === 'needs_revision' ? 'Needs Revision' : 'Update'}
+                          </span>
+                          <button type="button" className="btn btn-outline btn-sm" onClick={() => openPreview(doc)}>Preview</button>
+                          {canDelete && (
+                            <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={() => setDeleteTarget(doc)}>Delete</button>
+                          )}
+                        </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </>
@@ -361,10 +426,13 @@ export default function ApplicantPortal() {
                       {uploaded.map((doc) => {
                         const docVerified = doc.doc_status === 'verified';
                         const docNeedsRev = doc.doc_status === 'needs_revision';
+                        const canDelete = doc.uploaded_by_type === 'applicant' && !docVerified;
                         return (
                         <div key={doc.id} className="req-file-row">
                           <div>
-                            <strong>{doc.original_filename}</strong>
+                            <button type="button" className="file-preview-link" onClick={() => openPreview(doc)}>
+                              <strong>{doc.original_filename}</strong>
+                            </button>
                             <span className="muted"> ({formatBytes(doc.file_size)} &bull; {formatDateTime(doc.uploaded_at)})</span>
                             {doc.review_note && (
                               <div style={{ fontSize: 12, color: docVerified ? '#047857' : docNeedsRev ? '#c2410c' : 'var(--text)', marginTop: 2 }}>
@@ -372,11 +440,17 @@ export default function ApplicantPortal() {
                               </div>
                             )}
                           </div>
-                          {(uploaded.length > 1 || !docVerified) && (
-                            <span className={`badge ${doc.doc_status === 'pending' ? 'badge-indigo' : statusBadgeClass(doc.doc_status)}`}>
-                              {docVerified ? '✓ Verified' : doc.doc_status === 'pending' ? 'For Review' : statusLabel(doc.doc_status)}
-                            </span>
-                          )}
+                          <div className="action-row">
+                            {(uploaded.length > 1 || !docVerified) && (
+                              <span className={`badge ${doc.doc_status === 'pending' ? 'badge-indigo' : statusBadgeClass(doc.doc_status)}`}>
+                                {docVerified ? '✓ Verified' : doc.doc_status === 'pending' ? 'For Review' : statusLabel(doc.doc_status)}
+                              </span>
+                            )}
+                            <button type="button" className="btn btn-outline btn-sm" onClick={() => openPreview(doc)}>Preview</button>
+                            {canDelete && (
+                              <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={() => setDeleteTarget(doc)}>Delete</button>
+                            )}
+                          </div>
                         </div>
                         );
                       })}
@@ -388,6 +462,73 @@ export default function ApplicantPortal() {
           </div>
           )}
         </>
+      )}
+
+      {previewDoc && (
+        <div className="preview-backdrop" onClick={() => setPreviewDoc(null)}>
+          <div className="preview-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="preview-modal-head">
+              <div style={{ minWidth: 0 }}>
+                <strong style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {previewDoc.original_filename}
+                </strong>
+                <span className="muted" style={{ fontSize: 11.5 }}>{previewDoc.requirement_label}</span>
+              </div>
+              <div className="action-row">
+                <a
+                  href={isOfficeDoc(previewDoc) && previewOfficeUrl ? previewOfficeUrl : portalPreviewUrl(previewDoc.id)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-outline btn-sm"
+                >
+                  Open Tab↗
+                </a>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setPreviewDoc(null)}
+                  aria-label="Close preview"
+                  style={{ padding: '6px 9px' }}
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+            <div className="preview-modal-body">
+              {isImageDoc(previewDoc) ? (
+                <img src={portalPreviewUrl(previewDoc.id)} alt={previewDoc.original_filename} />
+              ) : isOfficeDoc(previewDoc) ? (
+                previewLoading ? (
+                  <div style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>Loading document preview...</div>
+                ) : previewError ? (
+                  <div style={{ padding: 40, textAlign: 'center', color: '#b91c1c' }}>{previewError}</div>
+                ) : (
+                  <iframe src={previewOfficeUrl} title={previewDoc.original_filename} />
+                )
+              ) : (
+                <iframe src={portalPreviewUrl(previewDoc.id)} title={previewDoc.original_filename} />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div className="preview-backdrop" onClick={() => setDeleteTarget(null)}>
+          <div className="preview-modal" style={{ maxWidth: 420, height: 'auto', borderTop: '4px solid #dc2626' }} onClick={(e) => e.stopPropagation()}>
+            <div className="preview-modal-head" style={{ background: '#fff' }}>
+              <strong style={{ fontSize: 15, color: 'var(--navy)' }}>Delete Uploaded File</strong>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setDeleteTarget(null)} style={{ padding: '4px 9px' }}>×</button>
+            </div>
+            <div style={{ padding: '16px 20px', fontSize: 13.5, color: 'var(--text)' }}>
+              Remove <strong>{deleteTarget.original_filename}</strong>? You can upload a replacement file afterwards.
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setDeleteTarget(null)}>Cancel</button>
+                <button type="button" className="btn btn-danger btn-sm" onClick={confirmDeleteDoc}>Delete File</button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
